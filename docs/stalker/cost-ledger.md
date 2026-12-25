@@ -59,4 +59,6 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 
 | #5 | Native agent revision | Four native agents, actual browser measurements and visual QA; no DeepSeek calls | 0.000000000 |
 
+| #5 | Reference-match native swarm | New full-screen overlay reference, functional and frame comparison; no paid calls | 0.000000000 |
+
 **Issue #5 cumulative so far: $0.011621898.** Project estimate ~$0.33 (metered subtotal $0.205074258 plus approximate original $0.12).

@@ -7,8 +7,15 @@
   --stalker-text: #f5f5f5;
   --stalker-text-muted: #8f8f8f;
   --stalker-icon: #f0f0f0;
-  --stalker-accent: #e8a0bc;
-  --stalker-accent-contrast: #171717;
+  --stalker-accent: #ff1493;
+  --stalker-accent-hover: #ff44a6;
+  --stalker-accent-pressed: #d90f7c;
+  --stalker-accent-soft: rgba(255, 20, 147, 0.16);
+  --stalker-accent-contrast: #111111;
+  --stalker-focus: var(--stalker-accent);
+  --stalker-motion-duration: 200ms;
+  --stalker-motion-opacity-duration: 160ms;
+  --stalker-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --stalker-danger: #ffc4c4;
   --stalker-danger-border: rgba(255, 138, 138, 0.35);
   --stalker-danger-bg: rgba(255, 138, 138, 0.08);
@@ -22,7 +29,9 @@
   color: var(--stalker-text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, sans-serif;
-  transition: padding 180ms ease;
+  transition:
+    padding-left var(--stalker-motion-duration) var(--stalker-motion-ease),
+    padding-right var(--stalker-motion-duration) var(--stalker-motion-ease);
 }
 
 .stalker-composer[data-expanded="true"] {
@@ -50,23 +59,68 @@
   border-color: var(--stalker-border-strong);
 }
 
-.stalker-composer[data-expanded="false"] .stalker-surface {
-  height: 46px;
-  min-height: 46px;
-  justify-content: center;
-}
-
 .stalker-row-main {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
 }
 
 .stalker-composer[data-expanded="true"] .stalker-row-main {
   align-items: flex-start;
-  min-height: 44px;
+}
+
+.stalker-main-side {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  min-width: 0;
+  height: 44px;
+  overflow: hidden;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    width var(--stalker-motion-duration) var(--stalker-motion-ease),
+    opacity var(--stalker-motion-opacity-duration) var(--stalker-motion-ease);
+}
+
+.stalker-composer[data-expanded="true"] .stalker-main-side {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stalker-main-right {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding-right: 0;
+  overflow: hidden;
+  transition:
+    width var(--stalker-motion-duration) var(--stalker-motion-ease),
+    padding-right var(--stalker-motion-duration) var(--stalker-motion-ease);
+}
+
+.stalker-composer[data-expanded="false"]
+  .stalker-main-right:has(.stalker-stop-button),
+.stalker-composer[data-expanded="false"]
+  .stalker-main-right:has(> :nth-child(2)) {
+  width: 96px;
+  padding-right: 8px;
+}
+
+.stalker-composer[data-expanded="true"] .stalker-main-right {
+  width: 0;
+  padding-right: 0;
 }
 
 .stalker-textarea {
@@ -97,7 +151,7 @@
 
 .stalker-composer[data-expanded="false"] .stalker-textarea {
   align-self: stretch;
-  padding: 11px 4px;
+  padding: 10px 4px;
   overflow: hidden;
   text-align: center;
   text-overflow: ellipsis;
@@ -110,6 +164,31 @@
 
 .stalker-composer[data-expanded="true"] .stalker-textarea {
   padding: 16px 16px 4px;
+}
+
+.stalker-actions {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows var(--stalker-motion-duration) var(--stalker-motion-ease);
+}
+
+.stalker-actions-clip {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--stalker-motion-opacity-duration) var(--stalker-motion-ease);
+}
+
+.stalker-composer[data-expanded="true"] .stalker-actions {
+  grid-template-rows: 1fr;
+}
+
+.stalker-composer[data-expanded="true"] .stalker-actions-clip {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .stalker-row-actions {
@@ -138,7 +217,7 @@
 
 .stalker-actions-right {
   flex: 0 0 auto;
-  gap: 2px;
+  gap: 4px;
 }
 
 .stalker-icon-button {
@@ -180,35 +259,57 @@
 }
 
 .stalker-send-button {
+  position: relative;
   display: inline-flex;
-  flex: 0 0 40px;
+  flex: 0 0 44px;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  margin: 2px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--stalker-accent);
+  background: transparent;
   color: var(--stalker-accent-contrast);
   cursor: pointer;
+  isolation: isolate;
   transition:
-    transform 120ms ease,
-    background-color 140ms ease,
+    color 140ms ease,
     opacity 140ms ease;
 }
 
-.stalker-send-button:hover:not(:disabled) {
-  background: #f0b3ca;
+.stalker-send-button::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--stalker-accent);
+  transition:
+    background-color 140ms ease,
+    transform 120ms ease;
 }
 
-.stalker-send-button:active:not(:disabled) {
-  transform: scale(0.94);
+.stalker-send-button > svg {
+  position: relative;
+  z-index: 1;
+}
+
+.stalker-send-button:hover:not(:disabled)::before {
+  background: var(--stalker-accent-hover);
+}
+
+.stalker-send-button:active:not(:disabled)::before {
+  background: var(--stalker-accent-pressed);
+  transform: scale(0.92);
+}
+
+.stalker-send-button:disabled::before {
+  background: #262626;
 }
 
 .stalker-stop-button {
-  background: var(--stalker-accent);
   color: var(--stalker-accent-contrast);
 }
 
@@ -221,7 +322,7 @@
   min-width: 0;
   height: 32px;
   padding: 0 10px;
-  border: 1px dashed #474747;
+  border: 1px solid transparent;
   border-radius: 999px;
   color: #d4d4d4;
   font-size: 13px;
@@ -231,6 +332,23 @@
 .stalker-model-pill {
   position: relative;
   max-width: 190px;
+  border: none;
+  outline: none;
+  background: #303030;
+  color: #e5e5e5;
+}
+
+.stalker-model-pill:has(.stalker-model-select:focus-visible) {
+  outline: 2px solid var(--stalker-accent);
+  outline-offset: 2px;
+}
+
+.stalker-model-pill:focus-within {
+  outline: none;
+}
+
+.stalker-model-pill .stalker-model-select:focus-visible {
+  outline: none;
 }
 
 .stalker-model-pill > svg {
@@ -415,8 +533,7 @@
   border: 0;
 }
 
-.stalker-composer button:focus-visible,
-.stalker-model-select:focus-visible {
+.stalker-composer button:focus-visible {
   outline: 2px solid var(--stalker-accent);
   outline-offset: 2px;
 }

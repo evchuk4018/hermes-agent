@@ -70,17 +70,27 @@ function textarea(): HTMLTextAreaElement {
   return el;
 }
 
+function isHiddenControl(el: Element): boolean {
+  return el.closest('[inert], [aria-hidden="true"]') !== null;
+}
+
 function button(label: string): HTMLButtonElement {
-  const el = container.querySelector<HTMLButtonElement>(
-    `button[aria-label="${label}"]`,
-  );
+  const el = Array.from(
+    container.querySelectorAll<HTMLButtonElement>(
+      `button[aria-label="${label}"]`,
+    ),
+  ).find((candidate) => !isHiddenControl(candidate));
   if (!el) throw new Error(`button not found: ${label}`);
   return el;
 }
 
 function maybeButton(label: string): HTMLButtonElement | null {
-  return container.querySelector<HTMLButtonElement>(
-    `button[aria-label="${label}"]`,
+  return (
+    Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        `button[aria-label="${label}"]`,
+      ),
+    ).find((candidate) => !isHiddenControl(candidate)) ?? null
   );
 }
 

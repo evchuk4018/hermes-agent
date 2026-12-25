@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowUp, Mic, Plus, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Mic, Plus, Square, X } from "lucide-react";
 import type {
   StalkerComposerProps,
   StalkerModelOption,
@@ -298,7 +298,13 @@ export function StalkerComposer({
         )}
 
         <div className="stalker-row-main">
-          {!expanded && attachButton}
+          <div
+            className="stalker-main-side stalker-main-left"
+            aria-hidden={expanded ? "true" : undefined}
+            inert={expanded ? true : undefined}
+          >
+            {attachButton}
+          </div>
           <textarea
             key="textarea"
             ref={textareaRef}
@@ -322,74 +328,85 @@ export function StalkerComposer({
             spellCheck
             enterKeyHint="enter"
           />
-          {!expanded && micButton}
-          {!expanded && busy && stopButton}
+          <div
+            className="stalker-main-side stalker-main-right"
+            aria-hidden={expanded ? "true" : undefined}
+            inert={expanded ? true : undefined}
+          >
+            {micButton}
+            {busy && !expanded && stopButton}
+          </div>
         </div>
 
-        {expanded && (
-          <div className="stalker-row-actions">
-            <div className="stalker-actions-left">
-              {attachButton}
-              {listening ? (
-                <div
-                  className="stalker-listening-pill"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span
-                    className="stalker-listening-dot"
-                    aria-hidden="true"
-                  />
-                  Listening…
-                </div>
-              ) : (
-                models.length > 0 && (
+        <div
+          className="stalker-actions"
+          aria-hidden={expanded ? undefined : "true"}
+          inert={expanded ? undefined : true}
+        >
+          <div className="stalker-actions-clip">
+            <div className="stalker-row-actions">
+              <div className="stalker-actions-left">
+                {attachButton}
+                {listening ? (
                   <div
-                    className="stalker-model-pill"
-                    title={selectedModelTitle || undefined}
+                    className="stalker-listening-pill"
+                    role="status"
+                    aria-live="polite"
                   >
-                    <Sparkles size={14} aria-hidden="true" />
                     <span
-                      className="stalker-model-label"
+                      className="stalker-listening-dot"
                       aria-hidden="true"
-                      title={selectedModelTitle || undefined}
-                    >
-                      {selectedModelLabel}
-                    </span>
-                    <select
-                      className="stalker-model-select"
-                      aria-label="Provider and model"
-                      title={selectedModelTitle || undefined}
-                      value={selectedModel}
-                      onChange={(event) =>
-                        onModelSelect?.(event.target.value)
-                      }
-                      disabled={busy}
-                    >
-                      {models.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {formatModelOptionLabel(model)}
-                        </option>
-                      ))}
-                    </select>
+                    />
+                    Listening…
                   </div>
-                )
-              )}
-            </div>
-            <div className="stalker-actions-right">
-              {listening
-                ? cancelVoiceButton
-                : busy
-                  ? stopButton
-                  : (
-                      <>
-                        {micButton}
-                        {canSend && sendButton}
-                      </>
-                    )}
+                ) : (
+                  models.length > 0 && (
+                    <div
+                      className="stalker-model-pill"
+                      title={selectedModelTitle || undefined}
+                    >
+                      <span
+                        className="stalker-model-label"
+                        aria-hidden="true"
+                        title={selectedModelTitle || undefined}
+                      >
+                        {selectedModelLabel}
+                      </span>
+                      <select
+                        className="stalker-model-select"
+                        aria-label="Provider and model"
+                        title={selectedModelTitle || undefined}
+                        value={selectedModel}
+                        onChange={(event) =>
+                          onModelSelect?.(event.target.value)
+                        }
+                        disabled={busy}
+                      >
+                        {models.map((model) => (
+                          <option key={model.id} value={model.id}>
+                            {formatModelOptionLabel(model)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )
+                )}
+              </div>
+              <div className="stalker-actions-right">
+                {listening
+                  ? cancelVoiceButton
+                  : busy
+                    ? stopButton
+                    : (
+                        <>
+                          {micButton}
+                          {canSend && sendButton}
+                        </>
+                      )}
+              </div>
             </div>
           </div>
-        )}
+        </div>
 
         {status === "error" && (
           <div className="stalker-error" role="alert">

@@ -68,8 +68,18 @@ body {
 .stalker-preview-nav-reserved {
   flex: 0 0 auto;
   height: calc(56px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  transition: height var(--stalker-motion-duration, 200ms)
+    var(--stalker-motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 
 .stalker-preview[data-suppress-nav="true"] .stalker-preview-nav-reserved {
-  display: none;
+  height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stalker-preview-nav-reserved {
+    transition: none;
+  }
 }

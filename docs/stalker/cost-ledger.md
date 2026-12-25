@@ -57,4 +57,6 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 
 | #5 | C guided continuation | History persistence and search unit tests | 0.001655808 |
 
+| #5 | Native agent revision | Four native agents, actual browser measurements and visual QA; no DeepSeek calls | 0.000000000 |
+
 **Issue #5 cumulative so far: $0.011621898.** Project estimate ~$0.33 (metered subtotal $0.205074258 plus approximate original $0.12).

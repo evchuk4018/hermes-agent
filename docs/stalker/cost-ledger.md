@@ -26,6 +26,6 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #3 | Flower-to-frog animation | Matched cubic geometry and reversible rAF morph | 0.003961080 |
 | #3 | Morph accessibility polish | Synchronous reduced-motion endpoint | 0.001316040 |
 | #3 | Handcrafted liquid animation | Supervising assistant implemented at owner request, no DeepSeek calls | 0.000000000 |
-| | **Issue #3 cumulative** | Awaiting owner review | **0.049460760** |
+| | **Issue #3 cumulative** | Owner approved and merged PR #11 | **0.049460760** |
 
 **Project running estimate: ~$0.21** (issue #2 approximately $0.162, #3 $0.049461; exact itemized subtotal across both issues $0.091618230, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.

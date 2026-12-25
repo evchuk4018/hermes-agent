@@ -207,7 +207,9 @@ function buildSyntheticReply(tab: StalkerTab, query: string): SyntheticReply {
 }
 
 function splitIntoChunks(text: string): string[] {
-  return text.match(/\S+\s*/g) ?? [text];
+  // Treat complete inline markdown constructs as one queue unit. A citation or
+  // bold phrase should not flash raw punctuation before it resolves.
+  return text.match(/(?:\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^\s)]+\)|`[^\n`]+`|\$[^\n$]+\$|\S+)\s*/g) ?? [text];
 }
 
 interface ActiveTurn {
@@ -251,6 +253,8 @@ export function StalkerFixturePanel({
   const lastFollowPosition = useRef<number | null>(null);
   const didInitialAnchor = useRef(false);
   const chunkTimerRef = useRef<number | null>(null);
+  const arrivalTimerRef = useRef<number | null>(null);
+  const releaseStartTimerRef = useRef<number | null>(null);
   const completionTimerRef = useRef<number | null>(null);
   const failTimerRef = useRef<number | null>(null);
   const startTimerRef = useRef<number | null>(null);
@@ -261,6 +265,14 @@ export function StalkerFixturePanel({
   const nextAttachmentIdRef = useRef(1);
 
   const clearTimers = () => {
+    if (arrivalTimerRef.current !== null) {
+      window.clearInterval(arrivalTimerRef.current);
+      arrivalTimerRef.current = null;
+    }
+    if (releaseStartTimerRef.current !== null) {
+      window.clearTimeout(releaseStartTimerRef.current);
+      releaseStartTimerRef.current = null;
+    }
     if (chunkTimerRef.current !== null) {
       window.clearInterval(chunkTimerRef.current);
       chunkTimerRef.current = null;
@@ -360,11 +372,12 @@ export function StalkerFixturePanel({
     const isDemo = isSearchDemo || reply.demoKind === "rich";
     const completionDelay = isDemo ? 2400 : 950;
     const contentStartDelay = isSearchDemo ? 1000 : 0;
-    const demoTicks = isDemo
-      ? Math.max(1, Math.floor((completionDelay - contentStartDelay) / 55))
-      : 0;
-    let demoTick = 0;
-    let nextChunk = 0;
+    // Separate simulated incoming model chunks from presentation. A small
+    // reservoir smooths bursty arrival into a measured stream of words.
+    const arrivalTicks = Math.max(1, Math.floor((completionDelay - contentStartDelay - 420) / 44));
+    let arrivalTick = 0;
+    let received = 0;
+    let revealed = 0;
     setStatus("generating");
     setErrorMessage("");
     setNotice(nextNotice);
@@ -410,24 +423,26 @@ export function StalkerFixturePanel({
     }
     const startChunking = () => {
       if (runIdRef.current !== runId) return;
-      chunkTimerRef.current = window.setInterval(() => {
+      arrivalTimerRef.current = window.setInterval(() => {
         if (runIdRef.current !== runId) return;
-        let piece = "";
-        if (isDemo) {
-          demoTick += 1;
-          const targetChunk =
-            demoTick >= demoTicks
-              ? chunks.length
-              : Math.floor((demoTick / demoTicks) * chunks.length);
-          if (targetChunk <= nextChunk) return;
-          piece = chunks.slice(nextChunk, targetChunk).join("");
-          nextChunk = targetChunk;
-        } else {
-          if (nextChunk >= chunks.length) return;
-          piece = chunks[nextChunk];
-          nextChunk += 1;
+        arrivalTick += 1;
+        received = Math.min(chunks.length, Math.ceil((arrivalTick / arrivalTicks) * chunks.length));
+        if (received === chunks.length && arrivalTimerRef.current !== null) {
+          window.clearInterval(arrivalTimerRef.current);
+          arrivalTimerRef.current = null;
         }
-        if (!piece) return;
+      }, 44);
+
+      const release = () => {
+        if (runIdRef.current !== runId) return;
+        const queued = received - revealed;
+        if (queued <= 0) return;
+        // Normally one word per beat. Catch up a little only if the reservoir
+        // grows; never paint the complete buffered response in one jump.
+        const take = queued > 8 ? 2 : 1;
+        const end = Math.min(received, revealed + take);
+        const piece = chunks.slice(revealed, end).join("");
+        revealed = end;
         setMessages((previous) =>
           previous.map((message) =>
             message.id === turn.assistantId
@@ -435,7 +450,16 @@ export function StalkerFixturePanel({
               : message,
           ),
         );
-      }, 55);
+        if (revealed === chunks.length && chunkTimerRef.current !== null) {
+          window.clearInterval(chunkTimerRef.current);
+          chunkTimerRef.current = null;
+        }
+      };
+      releaseStartTimerRef.current = window.setTimeout(() => {
+        releaseStartTimerRef.current = null;
+        release();
+        chunkTimerRef.current = window.setInterval(release, 32);
+      }, 92);
     };
     if (contentStartDelay > 0) {
       startTimerRef.current = window.setTimeout(() => {
@@ -445,21 +469,14 @@ export function StalkerFixturePanel({
     } else {
       startChunking();
     }
-    completionTimerRef.current = window.setTimeout(() => {
+
+    const finishAfterDrain = () => {
       if (runIdRef.current !== runId) return;
-      if (chunkTimerRef.current !== null) {
-        window.clearInterval(chunkTimerRef.current);
-        chunkTimerRef.current = null;
+      if (revealed < chunks.length) {
+        completionTimerRef.current = window.setTimeout(finishAfterDrain, 32);
+        return;
       }
-      if (startTimerRef.current !== null) {
-        window.clearTimeout(startTimerRef.current);
-        startTimerRef.current = null;
-      }
-      for (const timer of progressTimersRef.current) {
-        window.clearTimeout(timer);
-      }
-      progressTimersRef.current = [];
-      completionTimerRef.current = null;
+      clearTimers();
       setMessages((previous) =>
         previous.map((message) =>
           message.id === turn.assistantId
@@ -480,7 +497,8 @@ export function StalkerFixturePanel({
           : "Mock reply completed — composer settled idle.",
       );
       activeTurnRef.current = null;
-    }, completionDelay);
+    };
+    completionTimerRef.current = window.setTimeout(finishAfterDrain, completionDelay);
     if (shouldFail) {
       failTimerRef.current = window.setTimeout(() => {
         if (runIdRef.current !== runId) return;

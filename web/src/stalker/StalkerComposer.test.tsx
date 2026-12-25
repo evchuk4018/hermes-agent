@@ -773,3 +773,281 @@ describe("Stalker mobile fixture shell", () => {
     }
   });
 });
+
+describe("Stalker message feed fixture", () => {
+  function panelMessages(tab: "agent" | "chat"): HTMLElement[] {
+    return Array.from(
+      panel(tab).querySelectorAll<HTMLElement>(".stalker-message"),
+    );
+  }
+
+  function lastAssistant(tab: "agent" | "chat"): HTMLElement {
+    const messages = Array.from(
+      panel(tab).querySelectorAll<HTMLElement>(
+        '.stalker-message[data-role="assistant"]',
+      ),
+    );
+    const last = messages[messages.length - 1];
+    if (!last) throw new Error(`assistant message not found: ${tab}`);
+    return last;
+  }
+
+  function messageText(message: HTMLElement): string {
+    return message.querySelector(".stalker-message-text")?.textContent ?? "";
+  }
+
+  function actionButton(
+    label: string,
+    tab: "agent" | "chat",
+  ): HTMLButtonElement {
+    const found = Array.from(
+      panel(tab).querySelectorAll<HTMLButtonElement>("button"),
+    ).find((el) => el.textContent === label);
+    if (!found) throw new Error(`action button not found: ${label}`);
+    return found;
+  }
+
+  async function setFailNext(tab: "agent" | "chat", checked: boolean) {
+    const checkbox = panel(tab).querySelector<HTMLInputElement>(
+      'input[type="checkbox"]',
+    );
+    if (!checkbox) throw new Error("fail-next checkbox not found");
+    if (checkbox.checked !== checked) {
+      await act(async () => checkbox.click());
+    }
+  }
+
+  async function advance(ms: number) {
+    await act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
+
+  it("appends one user message and one assistant message per send and streams to completion", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      const initial = panelMessages("agent");
+      expect(initial.length).toBeGreaterThanOrEqual(4);
+      expect(initial.length).toBeLessThanOrEqual(6);
+      const initialUsers = initial.filter(
+        (el) => el.dataset.role === "user",
+      ).length;
+      const initialAssistants = initial.filter(
+        (el) => el.dataset.role === "assistant",
+      ).length;
+
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "One turn please");
+      await click(button("Send message"));
+
+      const sent = panelMessages("agent");
+      expect(sent).toHaveLength(initial.length + 2);
+      expect(sent.filter((el) => el.dataset.role === "user")).toHaveLength(
+        initialUsers + 1,
+      );
+      expect(sent.filter((el) => el.dataset.role === "assistant")).toHaveLength(
+        initialAssistants + 1,
+      );
+      const userMessage = sent[sent.length - 2];
+      expect(userMessage.dataset.messageId).toMatch(
+        /^fixture-agent-msg-\d+$/,
+      );
+      expect(messageText(userMessage)).toBe("One turn please");
+      const assistantId = lastAssistant("agent").dataset.messageId;
+      expect(assistantId).toBeTruthy();
+
+      await advance(1000);
+      const completed = lastAssistant("agent");
+      expect(completed.dataset.messageId).toBe(assistantId);
+      expect(completed.dataset.messageStatus).toBe("completed");
+      expect(messageText(completed).length).toBeGreaterThan(0);
+      expect(panelMessages("agent")).toHaveLength(initial.length + 2);
+      expect(panel("agent").dataset.status).toBe("idle");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("streams assistant text in local chunks before completing", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Stream it");
+      await click(button("Send message"));
+
+      await advance(200);
+      const partial = lastAssistant("agent");
+      expect(partial.dataset.messageStatus).toBe("generating");
+      expect(panel("agent").dataset.status).toBe("generating");
+      const partialText = messageText(partial);
+      expect(partialText.length).toBeGreaterThan(0);
+
+      await advance(800);
+      const completed = lastAssistant("agent");
+      expect(completed.dataset.messageId).toBe(partial.dataset.messageId);
+      expect(completed.dataset.messageStatus).toBe("completed");
+      expect(messageText(completed).length).toBeGreaterThan(partialText.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps partial content when stopping a reply", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Stop midway");
+      await click(button("Send message"));
+      await advance(250);
+
+      const partialText = messageText(lastAssistant("agent"));
+      expect(partialText.length).toBeGreaterThan(0);
+      const countBeforeStop = panelMessages("agent").length;
+
+      await click(button("Stop generating"));
+      const stopped = lastAssistant("agent");
+      expect(stopped.dataset.messageStatus).toBe("stopped");
+      expect(messageText(stopped)).toBe(partialText);
+      expect(panel("agent").dataset.status).toBe("idle");
+
+      await advance(1000);
+      expect(lastAssistant("agent").dataset.messageStatus).toBe("stopped");
+      expect(messageText(lastAssistant("agent"))).toBe(partialText);
+      expect(panelMessages("agent")).toHaveLength(countBeforeStop);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries the same assistant message without duplicating the user message", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Please retry");
+      await setFailNext("agent", true);
+      await click(button("Send message"));
+      await advance(700);
+
+      expect(panel("agent").dataset.status).toBe("error");
+      const failed = panelMessages("agent");
+      const userId = failed[failed.length - 2].dataset.messageId;
+      const assistantId = lastAssistant("agent").dataset.messageId;
+      expect(lastAssistant("agent").dataset.messageStatus).toBe("error");
+      const userCount = failed.filter((el) => el.dataset.role === "user").length;
+
+      await click(actionButton("Retry", "agent"));
+      expect(panel("agent").dataset.status).toBe("generating");
+      expect(panelMessages("agent")).toHaveLength(failed.length);
+      expect(lastAssistant("agent").dataset.messageId).toBe(assistantId);
+      expect(messageText(lastAssistant("agent"))).toBe("");
+      expect(panelMessages("agent")[failed.length - 2].dataset.messageId).toBe(
+        userId,
+      );
+      expect(
+        panelMessages("agent").filter((el) => el.dataset.role === "user"),
+      ).toHaveLength(userCount);
+
+      await advance(1000);
+      const completed = lastAssistant("agent");
+      expect(completed.dataset.messageId).toBe(assistantId);
+      expect(completed.dataset.messageStatus).toBe("completed");
+      expect(panel("agent").dataset.status).toBe("idle");
+      expect(
+        panelMessages("agent").filter((el) => el.dataset.role === "user"),
+      ).toHaveLength(userCount);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores the failed draft and removes only that failed turn", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Restore this");
+
+      const fileInput = panel("agent").querySelector<HTMLInputElement>(
+        'input[type="file"]',
+      );
+      if (!fileInput) throw new Error("file input not found");
+      const file = new File(["demo"], "notes.txt", { type: "text/plain" });
+      Object.defineProperty(fileInput, "files", {
+        configurable: true,
+        value: [file],
+      });
+      await act(async () => {
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      await setFailNext("agent", true);
+      await click(button("Send message"));
+      await advance(700);
+      expect(panel("agent").dataset.status).toBe("error");
+      const failedCount = panelMessages("agent").length;
+
+      await click(actionButton("Restore draft", "agent"));
+      expect(textarea().value).toBe("Restore this");
+      expect(
+        panel("agent").querySelector(".stalker-attachment-name")?.textContent,
+      ).toBe("notes.txt");
+      expect(panelMessages("agent")).toHaveLength(failedCount - 2);
+      expect(panel("agent").dataset.status).toBe("idle");
+
+      const restoredUsers = panelMessages("agent").filter(
+        (el) => el.dataset.role === "user",
+      ).length;
+      await act(async () => textarea().focus());
+      await click(button("Send message"));
+      expect(panelMessages("agent")).toHaveLength(failedCount);
+      expect(
+        panelMessages("agent").filter((el) => el.dataset.role === "user"),
+      ).toHaveLength(restoredUsers + 1);
+
+      await advance(1000);
+      expect(lastAssistant("agent").dataset.messageStatus).toBe("completed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("streams independent messages in a hidden tab", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Agent hidden run");
+      await click(button("Send message"));
+
+      await click(button("Chat"));
+      expect(panel("agent").dataset.status).toBe("generating");
+      expect(panel("chat").dataset.status).toBe("idle");
+
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Chat visible run");
+      await click(button("Send message"));
+      expect(panel("chat").dataset.status).toBe("generating");
+
+      await advance(200);
+      const agentPartial = lastAssistant("agent");
+      expect(agentPartial.dataset.messageStatus).toBe("generating");
+      expect(messageText(agentPartial).length).toBeGreaterThan(0);
+      const chatPartial = lastAssistant("chat");
+      expect(chatPartial.dataset.messageStatus).toBe("generating");
+      expect(messageText(chatPartial).length).toBeGreaterThan(0);
+
+      await advance(800);
+      expect(lastAssistant("agent").dataset.messageStatus).toBe("completed");
+      expect(lastAssistant("chat").dataset.messageStatus).toBe("completed");
+      expect(messageText(lastAssistant("agent"))).not.toBe(
+        messageText(lastAssistant("chat")),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

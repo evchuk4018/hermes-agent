@@ -44,3 +44,12 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | | **Issue #4 final cumulative** | Owner approved and merged PR #12 | **0.101834130** |
 
 **Project running estimate: ~$0.31** (issue #2 estimated $0.162; #3 $0.049460760; #4 $0.101834130). Exact metered subtotal $0.193452360 plus approximate initial $0.12. No remaining balance reported.
+
+
+## Issue #5 — drawer and local chat history
+
+| Issue | Pass | Result | Estimated USD |
+| --- | --- | --- | ---: |
+| #5 | A | Timed out after reading source; no edits | 0.007805196 |
+
+**Issue #5 cumulative so far: $0.007805196.** Project estimate ~$0.32 (metered subtotal $0.201257556 plus approximate original $0.12).

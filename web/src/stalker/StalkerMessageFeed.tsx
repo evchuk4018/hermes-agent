@@ -79,15 +79,15 @@ function MessageCopyButton({ content }: { content: string }) {
   return (
     <button
       type="button"
-      className="stalker-message-copy"
+      className="stalker-message-copy stalker-soft-copy"
+      data-copied={copied}
       aria-label="Copy reply"
       onClick={copyMessage}
     >
-      {copied ? (
-        <Check size={14} strokeWidth={1.8} aria-hidden="true" />
-      ) : (
-        <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
-      )}
+      <span className="stalker-copy-glyphs">
+        <Copy size={15} strokeWidth={1.5} className="stalker-copy-glyph" aria-hidden="true" />
+        <Check size={16} strokeWidth={1.8} className="stalker-check-glyph" aria-hidden="true" />
+      </span>
     </button>
   );
 }
@@ -228,6 +228,7 @@ export function StalkerMessageFeed({
                   <StalkerRichText
                     className="stalker-message-text stalker-richtext"
                     content={message.content}
+                    flow={message.streamed === true}
                   />
                 </>
               )}

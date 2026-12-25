@@ -663,3 +663,49 @@ a.stalker-source-url:hover {
 .stalker-source-item-title:hover .stalker-source-url {
   color: #ff7fbd;
 }
+
+/* Newly arriving words bloom into place rather than flashing whole lines.
+   Stable HAST keys preserve earlier words while the last ones fade in. */
+.stalker-flow-word {
+  display: inline-block;
+  max-width: 100%;
+  animation: stalker-ink-flow 240ms cubic-bezier(.15,.7,.2,1) both;
+}
+.stalker-flow-word:nth-of-type(3n + 2) { animation-delay: 14ms; }
+.stalker-flow-word:nth-of-type(3n + 3) { animation-delay: 28ms; }
+@keyframes stalker-ink-flow {
+  from { opacity: .1; filter: blur(1.8px); transform: translate3d(0,3px,0); }
+  to { opacity: 1; filter: blur(0); transform: translate3d(0,0,0); }
+}
+.stalker-soft-copy {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  transition: color 200ms ease, background-color 200ms ease, transform 240ms cubic-bezier(.2,.9,.3,1.4);
+}
+.stalker-soft-copy:hover { background: rgba(255,255,255,.055); color: #e5e5e5; }
+.stalker-soft-copy:active { transform: scale(.88); background: rgba(255,255,255,.09); }
+.stalker-copy-glyphs {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.stalker-copy-glyphs svg {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(.2,.8,.2,1), filter 180ms ease;
+}
+.stalker-check-glyph { opacity: 0; transform: translateY(3px) scale(.65); filter: blur(1px); }
+.stalker-soft-copy[data-copied="true"] .stalker-copy-glyph { opacity: 0; transform: translateY(-3px) scale(.7); filter: blur(1px); }
+.stalker-soft-copy[data-copied="true"] .stalker-check-glyph { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); color: #ff8bc5; }
+.stalker-message-copy { width: 30px; height: 30px; margin-left: -5px; }
+.stalker-code-copy {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 27px;
+  padding: 3px 8px; color: #aaa; font-size: 11px; background: rgba(255,255,255,.035);
+}
+.stalker-code-copy .stalker-copy-caption { min-width: 24px; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .stalker-flow-word { animation: none; }
+  .stalker-soft-copy, .stalker-copy-glyphs svg { transition: none; }
+}

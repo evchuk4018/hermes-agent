@@ -247,6 +247,9 @@ export function StalkerFixturePanel({
   const nearBottomRef = useRef(true);
   const jumpFrameRef = useRef<number | null>(null);
   const jumpingRef = useRef(false);
+  const followFrameRef = useRef<number | null>(null);
+  const lastFollowPosition = useRef<number | null>(null);
+  const didInitialAnchor = useRef(false);
   const chunkTimerRef = useRef<number | null>(null);
   const completionTimerRef = useRef<number | null>(null);
   const failTimerRef = useRef<number | null>(null);
@@ -285,16 +288,52 @@ export function StalkerFixturePanel({
       runIdRef.current += 1;
       clearTimers();
       if (jumpFrameRef.current !== null) cancelAnimationFrame(jumpFrameRef.current);
+      if (followFrameRef.current !== null) cancelAnimationFrame(followFrameRef.current);
     },
     [],
   );
 
-  useLayoutEffect(() => {
-    if (!nearBottomRef.current || jumpingRef.current) return;
+  const stopFollowing = () => {
+    if (followFrameRef.current !== null) cancelAnimationFrame(followFrameRef.current);
+    followFrameRef.current = null;
+    lastFollowPosition.current = null;
+  };
+
+  const followBottom = () => {
     const element = scrollRef.current;
-    if (!element) return;
-    if (element.scrollHeight <= element.clientHeight) return;
-    element.scrollTop = element.scrollHeight;
+    if (!element || !nearBottomRef.current || jumpingRef.current) return;
+    const target = Math.max(0, element.scrollHeight - element.clientHeight);
+    if (target <= 0) return;
+    if (!didInitialAnchor.current || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      element.scrollTop = target;
+      didInitialAnchor.current = true;
+      return;
+    }
+    if (Math.abs(target - element.scrollTop) < 1 || followFrameRef.current !== null) return;
+    const frame = () => {
+      if (!nearBottomRef.current || jumpingRef.current) {
+        stopFollowing();
+        return;
+      }
+      const nextTarget = Math.max(0, element.scrollHeight - element.clientHeight);
+      const difference = nextTarget - element.scrollTop;
+      const next = Math.abs(difference) < 2
+        ? nextTarget
+        : element.scrollTop + difference * 0.28;
+      // Use the actual browser-clamped position to distinguish our glide from a gesture.
+      element.scrollTop = next;
+      lastFollowPosition.current = element.scrollTop;
+      if (Math.abs(nextTarget - element.scrollTop) < 1) {
+        followFrameRef.current = null;
+      } else {
+        followFrameRef.current = requestAnimationFrame(frame);
+      }
+    };
+    followFrameRef.current = requestAnimationFrame(frame);
+  };
+
+  useLayoutEffect(() => {
+    followBottom();
   }, [messages, active]);
 
   useEffect(() => {
@@ -302,11 +341,7 @@ export function StalkerFixturePanel({
     const scrollElement = scrollRef.current;
     const contentElement = contentRef.current;
     if (!scrollElement || !contentElement) return;
-    const observer = new ResizeObserver(() => {
-      if (!nearBottomRef.current || jumpingRef.current) return;
-      if (scrollElement.scrollHeight <= scrollElement.clientHeight) return;
-      scrollElement.scrollTop = scrollElement.scrollHeight;
-    });
+    const observer = new ResizeObserver(followBottom);
     observer.observe(scrollElement);
     observer.observe(contentElement);
     return () => observer.disconnect();
@@ -498,6 +533,7 @@ export function StalkerFixturePanel({
         role: "assistant",
         content: "",
         status: "generating",
+        streamed: true,
       },
     ]);
     runGeneration(
@@ -588,6 +624,10 @@ export function StalkerFixturePanel({
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element || jumpingRef.current) return;
+    if (lastFollowPosition.current !== null) {
+      if (Math.abs(element.scrollTop - lastFollowPosition.current) <= 2) return;
+      stopFollowing();
+    }
     const nearBottom =
       element.scrollHeight - element.scrollTop - element.clientHeight < 64;
     nearBottomRef.current = nearBottom;
@@ -595,11 +635,19 @@ export function StalkerFixturePanel({
   };
 
   const cancelJump = () => {
+    stopFollowing();
     if (!jumpingRef.current) return;
     if (jumpFrameRef.current !== null) cancelAnimationFrame(jumpFrameRef.current);
     jumpFrameRef.current = null;
     jumpingRef.current = false;
     handleScroll();
+  };
+
+  const handleReaderGesture = () => {
+    stopFollowing();
+    // On a real scroll gesture the subsequent scroll event owns the anchor.
+    nearBottomRef.current = false;
+    cancelJump();
   };
 
   const handleJumpToLatest = () => {
@@ -660,9 +708,9 @@ export function StalkerFixturePanel({
           className="stalker-panel-scroll"
           data-testid={`stalker-scroll-${tab}`}
           onScroll={handleScroll}
-          onTouchStart={cancelJump}
-          onWheel={cancelJump}
-          onPointerDown={cancelJump}
+          onTouchMove={handleReaderGesture}
+          onWheel={handleReaderGesture}
+          onPointerDown={stopFollowing}
         >
           <div ref={contentRef} className="stalker-panel-content">
             <div

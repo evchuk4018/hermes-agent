@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { Check, Copy } from "lucide-react";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
@@ -167,11 +168,16 @@ function CodeBlock({ node, children }: NodeProps) {
         <span>{language || "code"}</span>
         <button
           type="button"
-          className="stalker-code-copy"
+          className="stalker-code-copy stalker-soft-copy"
+          data-copied={copied}
           aria-label="Copy code"
           onClick={copyCode}
         >
-          {copied ? "Copied" : "Copy"}
+          <span className="stalker-copy-glyphs">
+            <Copy size={13} strokeWidth={1.5} className="stalker-copy-glyph" aria-hidden="true" />
+            <Check size={14} strokeWidth={1.8} className="stalker-check-glyph" aria-hidden="true" />
+          </span>
+          <span className="stalker-copy-caption">{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
       <pre>{children}</pre>
@@ -190,14 +196,47 @@ type ToJsxOptions = NonNullable<Parameters<typeof toJsxRuntime>[1]>;
 type JsxComponents = NonNullable<ToJsxOptions["components"]>;
 type HastRoot = Parameters<typeof toJsxRuntime>[0];
 
-function renderMarkdown(content: string): ReactNode {
+// Render stable, individually revealed words only for live messages. The
+// Markdown and math AST is already sanitized. Leave code, tables and KaTeX
+// untouched, so their geometry and copy text remain stable.
+interface FlowNode {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: FlowNode[];
+}
+const noWordFlow = new Set(["pre", "code", "table", "math", "svg", "mjx-container"]);
+function addWordFlow(node: FlowNode, inheritedSkip = false): void {
+  if (!node.children) return;
+  const classes = node.properties?.className;
+  const skip = inheritedSkip || noWordFlow.has(node.tagName ?? "") ||
+    (Array.isArray(classes) && classes.some((c) => typeof c === "string" && c.startsWith("katex")));
+  if (skip) return;
+  node.children = node.children.flatMap((child): FlowNode[] => {
+    if (child.type === "text" && child.value) {
+      return child.value.split(/(\s+)/).filter(Boolean).map((part) =>
+        /^\s+$/.test(part) ? { type: "text", value: part } : {
+          type: "element", tagName: "span", properties: { className: ["stalker-flow-word"] },
+          children: [{ type: "text", value: part }],
+        },
+      );
+    }
+    addWordFlow(child, false);
+    return [child];
+  });
+}
+
+function renderMarkdown(content: string, flow: boolean): ReactNode {
   const tree = markdownProcessor.parse(content);
   const hast = markdownProcessor.runSync(tree) as unknown as HastRoot;
+  if (flow) addWordFlow(hast as unknown as FlowNode);
   return toJsxRuntime(hast, {
     Fragment,
     jsx,
     jsxs,
     components: components as unknown as JsxComponents,
+    passKeys: true,
     passNode: true,
   });
 }
@@ -205,13 +244,15 @@ function renderMarkdown(content: string): ReactNode {
 export interface StalkerRichTextProps {
   content: string;
   className?: string;
+  flow?: boolean;
 }
 
 export const StalkerRichText = memo(function StalkerRichText({
   content,
   className,
+  flow = false,
 }: StalkerRichTextProps) {
-  const rendered = useMemo(() => renderMarkdown(content), [content]);
+  const rendered = useMemo(() => renderMarkdown(content, flow), [content, flow]);
   return (
     <div className={`stalker-richtext${className ? ` ${className}` : ""}`}>
       {rendered}

@@ -93,6 +93,20 @@ describe("StalkerRichText", () => {
     expect(container.querySelector(".katex-display")).not.toBeNull();
   });
 
+  it("preserves previous word nodes while revealing only newly streamed words", async () => {
+    await render("");
+    await act(async () => root.render(<StalkerRichText content="First words" flow />));
+    const first = container.querySelector(".stalker-flow-word");
+    expect(first?.textContent).toBe("First");
+    await act(async () => root.render(<StalkerRichText content="First words then more" flow />));
+    expect(container.querySelector(".stalker-flow-word")).toBe(first);
+    expect(container.querySelectorAll(".stalker-flow-word")).toHaveLength(4);
+    expect(container.textContent).toBe("First words then more");
+    await act(async () => root.render(<StalkerRichText content={"First words\n\n```ts\nconst x = 1;\n```"} flow />));
+    expect(container.querySelector("pre .stalker-flow-word")).toBeNull();
+    expect(container.querySelector("pre code")?.textContent).toContain("const x = 1;");
+  });
+
   it("copies fenced code from the compact copy button", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {

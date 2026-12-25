@@ -38,6 +38,7 @@ export interface StalkerMessage {
   sources?: StalkerSource[];
   attachments?: StalkerAttachment[];
   progress?: StalkerProgressStage;
+  streamed?: boolean;
 }
 
 export interface StalkerSendPayload {

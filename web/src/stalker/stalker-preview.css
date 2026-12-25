@@ -1,0 +1,85 @@
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background: #000000;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, Roboto, system-ui,
+    "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+.stalker-preview {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #000000;
+  color: #f5f5f5;
+}
+
+.stalker-preview-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px;
+  color: #a3a3a3;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stalker-preview-demo p {
+  margin: 0;
+}
+
+.stalker-preview-status strong {
+  color: #e5e5e5;
+  font-weight: 600;
+}
+
+.stalker-preview-demo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.stalker-preview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #d4d4d4;
+}
+
+.stalker-preview-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #e8a0bc;
+}
+
+.stalker-preview-spacer {
+  flex: 1 1 auto;
+}
+
+.stalker-preview-nav-reserved {
+  flex: 0 0 auto;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  transition: height var(--stalker-motion-duration, 200ms)
+    var(--stalker-motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.stalker-preview[data-suppress-nav="true"] .stalker-preview-nav-reserved {
+  height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stalker-preview-nav-reserved {
+    transition: none;
+  }
+}

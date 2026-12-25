@@ -111,6 +111,13 @@ export default defineConfig({
     // imports in App.tsx create the route boundaries; these groups keep
     // shared node_modules out of every page chunk.
     rolldownOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        "stalker-composer": path.resolve(
+          __dirname,
+          "stalker-composer.html",
+        ),
+      },
       output: {
         codeSplitting: {
           minSize: 20_000,

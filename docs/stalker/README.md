@@ -3,6 +3,8 @@
 **Status:** working product specification and delivery plan (not an implemented feature list).  
 **Foundation:** [Hermes Agent](https://github.com/NousResearch/hermes-agent), retained as the upstream runtime. Stalker replaces the user-facing experience, extends Hermes only where necessary, and keeps it easy to update upstream. The fork's repository name may remain `hermes-agent`.
 
+**Latest reference and owner feedback:** [UI reference update 02](reference-update-02.md) supersedes the earlier usage-limit chip styling and provisional accent, and defines final high-priority motion/performance review.
+
 ## 1. Product vision
 
 A Jarvis-like personal assistant: exceptionally polished mobile interaction, useful initiative, persistent memory and work that continues without the user maintaining a conversation. It is also a general-purpose chat application, so casual questions and homework do not clutter the personal assistant's ongoing responsibilities. The long-term product is self-hostable, open, and provider-neutral. V1 is an on-demand, interactive PWA prototype; always-on execution is a later deployment milestone rather than a requirement for the first UI delivery.
@@ -37,11 +39,11 @@ Activity/tasks, settings, memory and provider configuration are screens, sheets 
 
 ## 3. Reference-driven UI
 
-Mobile is primary: iPhone now and Android later. Default dark theme, nearly black background, soft charcoal surfaces, restrained typography, crisp iconography and compact controls; user message bubble and active send/accent color are a **pinkish shade**, not the reference green. Theme/accent editable in settings. Keep contrast, touch targets (at least 44 CSS px where practical), readable text and focus accessibility. Exact hue and light theme are review decisions. No gratuitous extra dashboards, cards or inputs.
+Mobile is primary: iPhone now and Android later. Default dark theme, nearly black background, soft charcoal surfaces, restrained typography, crisp iconography and compact controls; user message bubble and active send/accent color are a **pinkish shade**, not the reference green. Theme/accent editable in settings. Keep contrast, touch targets (at least 44 CSS px where practical), readable text and focus accessibility. Owner clarified the default must be neon pink (provisional #ff1493); exact final hue and light theme remain review decisions. No gratuitous extra dashboards, cards or inputs.
 
 ### Verified reference: standard chat composer, 15.45-second mobile recording
 
-The recording was reviewed as a sequence, not a static mockup. Crops below show only UI controls; private conversation content is intentionally omitted. The reference has more than two nav icons; Stalker will implement the **two** requested destinations while preserving the compact visual treatment. Other supplied recordings were not yet available for review when this document was written, so agent-specific details that depend on them are provisional until those references are reviewed.
+The recording was reviewed as a sequence, not a static mockup. Crops below show only UI controls; private conversation content is intentionally omitted. The reference has more than two nav icons; Stalker will implement the **two** requested destinations while preserving the compact visual treatment. Four additional recordings were subsequently reviewed; see [UI reference update 02](reference-update-02.md) for current normal chip, inset button, neon pink, dictation, search, drawer and project/source interactions. Agent-specific details not captured remain provisional.
 
 | Idle composer and nav | Expanded composer with native keyboard |
 | --- | --- |
@@ -113,6 +115,8 @@ Approval gate: issue request from owner → file issue → read-only code/archit
 
 For every approved change, DeepSeek/OpenCode is the implementation worker, not the design authority. The supervising assistant gives concrete reference frames, UI measurements/behavior, style tokens and scope; inspects the actual rendered result and tests the user-facing action. Compare to the relevant recordings on phone-sized viewports (e.g. 390×844 and a narrow Android-sized width), inspect desktop separately. If incomplete or visually off, give specific corrective feedback and iterate within the approved task and remaining credits (bounded Ralph-style loop). Do not ship a developer's claim of completion unverified. When good enough, deliver a rendered screenshot or GIF as appropriate, test results, issue/PR link and known limitations. Show progress when it matters, not every internal call. Ask for approval before beginning a new slice; pause if the relevant reference is missing or material scope change would be needed.
 
+**Final priority: motion and performance polish.** After all UI slices are assembled, run a separate, explicitly approved measured performance pass: baseline, ambitious challenges with encouragement, multiple regression-safe iteration cycles, actual timing and frame evidence, no invented speedups. See [reference update 02](reference-update-02.md).
+
 ## 8. MVP verification
 
 - Launch the PWA on a phone, Agent selected by default; switch Chat and back without losing thread/draft.
@@ -127,5 +131,5 @@ For every approved change, DeepSeek/OpenCode is the implementation worker, not t
 
 - Owner's requirements dictated Dec 24, 2026; upstream Hermes public documentation at [Hermes Agent](https://github.com/NousResearch/hermes-agent) and [developer architecture](https://hermesagent.com/docs/developer-guide/architecture).
 - Design research document, *Always-on AI Agent — Research and Technical Design* (Dec 24, 2026), informed runtime decisions. This README is the product-specific source of truth. Private source documents/recordings are not published.
-- Reference clip `ScreenRecording_12-24-2026 22-15-09_1.mp4`: standard chat composer and send/stream sequence; sanitized crops committed above. Two additional recordings remain pending; review them and append concrete Agent UI, drawer/interaction fidelity notes before implementing corresponding slices.
+- Reference clip `ScreenRecording_12-24-2026 22-15-09_1.mp4`: standard chat composer and send/stream sequence; sanitized crops committed above. Four additional reference clips have been reviewed and notes recorded in [UI reference update 02](reference-update-02.md). Some earlier Gmail uploads remain unavailable and dedicated Agent Activity frames may still be needed.
 - Open decisions: exact pink shade/theme tokens, remaining video-derived screen layout, provider default selection, actual server address/auth, push registration, voice transcription implementation, notification cadence and quiet hours, what specific integrations receive access, and preview hosting compatibility. Confirm all before expanding implementation scope.

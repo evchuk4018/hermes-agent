@@ -18,8 +18,9 @@ function AgentIcon({ active }: { active: boolean }) {
       focusable="false"
     >
       <path
-        d="M12 3.4 3.4 10.2a1 1 0 0 0 .63 1.78H5.2V19a1.6 1.6 0 0 0 1.6 1.6h3.5v-5.2h3.4v5.2h3.5a1.6 1.6 0 0 0 1.6-1.6v-7.02h1.17a1 1 0 0 0 .63-1.78L12 3.4Z"
+        d="M16.185 4.751 A4.5 4.5 0 0 1 20.37 12 A4.5 4.5 0 0 1 16.185 19.249 A4.5 4.5 0 0 1 7.815 19.249 A4.5 4.5 0 0 1 3.63 12 A4.5 4.5 0 0 1 7.815 4.751 A4.5 4.5 0 0 1 16.185 4.751 Z M12 9.8 A2.2 2.2 0 1 0 12 14.2 A2.2 2.2 0 1 0 12 9.8 Z"
         fill={active ? "currentColor" : "none"}
+        fillRule="evenodd"
         stroke="currentColor"
         strokeWidth={active ? 0 : 1.8}
         strokeLinejoin="round"

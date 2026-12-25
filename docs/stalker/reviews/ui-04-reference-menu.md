@@ -77,3 +77,7 @@ Additional DeepSeek API cost: $0.00; issue #5 cumulative unchanged at $0.0116218
   An additional phase-only check verified final CSS endpoints and ordering;
   no functional source changes afterward. Physical phone frame rates and
   native OS bars are not verified.
+
+
+### Owner palette correction
+The supplied flat pink swatch (not the shaded 3D mascot) was sampled at four uniform pixels/regions: RGB 233,120,169 (**#E978A9**). All theme accents, user bubbles, links, copy feedback, caret/send and New use the corrected hue. Frog identity uses the separate green token **#ABCF11** from the earlier green reference, retaining the approved animation geometry. Actual browser computed colors matched exactly for bubble, send, New and the frog controls. [Updated color GIF](ui-04-reference-pink.gif) · [Agent screen](ui-04-reference-pink-agent.png) · [Menu](ui-04-reference-pink-menu.png). All 50 regression tests and typecheck passed. No additional DeepSeek usage.

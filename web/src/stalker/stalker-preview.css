@@ -15,7 +15,10 @@ body {
   --stalker-motion-duration: 200ms;
   --stalker-motion-opacity-duration: 160ms;
   --stalker-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --stalker-focus: #ff1493;
+  --stalker-theme-accent: #e978a9;
+  --stalker-theme-accent-rgb: 233, 120, 169;
+  --stalker-frog: #abcf11;
+  --stalker-focus: var(--stalker-theme-accent);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -151,7 +154,7 @@ body {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: #e8a0bc;
+  accent-color: var(--stalker-theme-accent, #e978a9);
 }
 
 .stalker-jump-to-latest {
@@ -188,7 +191,7 @@ body {
 }
 
 .stalker-jump-to-latest:focus-visible {
-  outline: 2px solid #ff1493;
+  outline: 2px solid var(--stalker-theme-accent, #e978a9);
   outline-offset: 2px;
 }
 

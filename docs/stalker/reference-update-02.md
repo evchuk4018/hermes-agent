@@ -28,3 +28,6 @@ For UI motion: record phone-sized interaction sequences and compare against sour
 
 
 **Per-pass reporting:** after each DeepSeek/OpenCode session (including failed or timed-out passes), report its API cost estimate and what changed or blocked. Use actual per-session accounting, label estimates; don't report the remaining account balance unless asked. Continue only within the same approved issue and stop if funds run out.
+
+
+Dec 25 later owner correction: the provisional neon token above is superseded by the exact flat screenshot swatch **#E978A9**. Use it throughout pink UI accents, with tonal hover/press variations; frog remains green independently.

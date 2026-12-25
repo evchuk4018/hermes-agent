@@ -99,7 +99,7 @@
 }
 
 .stalker-bottom-nav-tab:focus-visible {
-  outline: 2px solid var(--stalker-focus, #ff1493);
+  outline: 2px solid var(--stalker-focus, #e978a9);
   outline-offset: -6px;
   border-radius: 999px;
 }

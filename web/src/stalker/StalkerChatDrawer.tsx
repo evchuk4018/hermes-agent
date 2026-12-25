@@ -38,7 +38,7 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const settleRate = 34 // critically damped angular frequency, radians per second
 
 function MenuFrog({ size = 24 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+  return <svg data-frog="true" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
     <path fill="currentColor" fillRule="evenodd" d="M15 7.3 C15.4 3.5 19 2.8 21 6 C22.1 8 20.9 10 21.6 11.4 C22.3 13 22.3 14.8 21.6 16.2 C20.5 18.5 18.5 19.7 16.2 20 C14.5 20.3 13 20.4 12 20.4 C10.5 20.4 9 20.3 7.8 20 C5.5 19.7 3.5 18.5 2.4 16.2 C1.7 14.8 1.7 13 2.4 11.4 C3.1 10 1.9 8 3 6 C5 2.8 8.6 3.5 9 7.3 C9.4 8 10.7 7.2 12 7.2 C13.3 7.2 14.6 8 15 7.3 Z M4.7 7.4 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z M15.7 7.4 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z"/>
   </svg>
 }

@@ -34,7 +34,7 @@
   pointer-events: none;
   opacity: var(--drawer-glass-p);
   background:
-    radial-gradient(ellipse at 35% 42%, rgba(99, 15, 57, .14), transparent 49%),
+    radial-gradient(ellipse at 35% 42%, rgba(var(--stalker-theme-accent-rgb, 233, 120, 169), .085), transparent 49%),
     linear-gradient(90deg, rgba(31,31,31,.74) 0%, rgba(26,26,26,.68) 43%, rgba(12,12,12,.85) 74%, rgba(0,0,0,.97) 100%);
   -webkit-backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
   backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
@@ -80,7 +80,7 @@
 }
 .stalker-drawer button:focus-visible,
 .stalker-chat-header button:focus-visible {
-  outline: 2px solid #ff1493;
+  outline: 2px solid var(--stalker-theme-accent, #e978a9);
   outline-offset: 2px;
 }
 .stalker-drawer button,
@@ -320,7 +320,7 @@
   gap: 10px;
   width: 106px;
   border: 0;
-  background: #ff1493;
+  background: var(--stalker-theme-accent, #e978a9);
   color: #111;
   font-size: 17px;
   font-weight: 700;
@@ -349,6 +349,7 @@
   width: 24px;
   height: 24px;
 }
+.stalker-drawer-destination svg[data-frog="true"] { color: var(--stalker-frog, #abcf11); }
 .stalker-drawer-close {
   flex: none;
   display: grid;
@@ -358,7 +359,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: #ff1493;
+  background: var(--stalker-frog, #abcf11);
   color: #111;
   cursor: pointer;
 }

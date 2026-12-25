@@ -171,7 +171,7 @@ function AgentIcon({ active }: { active: boolean }) {
   const angle = 7 * energy * Math.sin(2 * Math.PI * p);
   const transform = `translate(12 ${round3(12 + lift)}) rotate(${round3(angle)}) scale(${round3(sx)} ${round3(sy)}) translate(-12 -12)`;
 
-  // White liquid rises along a rolling meniscus; both eye holes are part of
+  // Green frog liquid rises along a rolling meniscus; both eye holes are part of
   // the clipping silhouette, so they stay genuinely transparent.
   const fill = smoothstep(phase(p, 0.09, 0.87));
   const level = 28 - 34 * fill;
@@ -209,7 +209,7 @@ function AgentIcon({ active }: { active: boolean }) {
         </clipPath>
       </defs>
       <g transform={transform}>
-        <path d={liquid} fill="currentColor" clipPath={`url(#${clipId})`} />
+        <path d={liquid} fill="var(--stalker-frog, #abcf11)" clipPath={`url(#${clipId})`} />
         <path
           data-icon-outline
           d={silhouette}
@@ -236,7 +236,7 @@ function AgentIcon({ active }: { active: boolean }) {
             ry={round3(radius * (1.25 - 0.25 * arc))}
             transform={`rotate(${round3(drop.dx * 5 * (1 - t))} ${round3(cx)} ${round3(cy)})`}
             opacity={round3(Math.min(1, 2.4 * arc))}
-            fill="currentColor"
+            fill="var(--stalker-frog, #abcf11)"
           />
         );
       })}

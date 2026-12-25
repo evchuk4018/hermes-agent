@@ -7,10 +7,10 @@
   --stalker-text: #f5f5f5;
   --stalker-text-muted: #8f8f8f;
   --stalker-icon: #f0f0f0;
-  --stalker-accent: #ff1493;
-  --stalker-accent-hover: #ff44a6;
-  --stalker-accent-pressed: #d90f7c;
-  --stalker-accent-soft: rgba(255, 20, 147, 0.16);
+  --stalker-accent: var(--stalker-theme-accent, #e978a9);
+  --stalker-accent-hover: #f18ab8;
+  --stalker-accent-pressed: #d36797;
+  --stalker-accent-soft: rgba(var(--stalker-theme-accent-rgb, 233, 120, 169), 0.16);
   --stalker-accent-contrast: #111111;
   --stalker-focus: var(--stalker-accent);
   --stalker-motion-duration: 200ms;
@@ -254,7 +254,7 @@
 }
 
 .stalker-cancel-button {
-  border: 1px solid rgba(232, 160, 188, 0.55);
+  border: 1px solid rgba(var(--stalker-theme-accent-rgb, 233, 120, 169), 0.55);
   color: var(--stalker-accent);
 }
 
@@ -396,7 +396,7 @@
 }
 
 .stalker-listening-pill {
-  border-color: rgba(232, 160, 188, 0.55);
+  border-color: rgba(var(--stalker-theme-accent-rgb, 233, 120, 169), 0.55);
   color: var(--stalker-accent);
 }
 

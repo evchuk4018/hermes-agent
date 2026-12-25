@@ -55,4 +55,6 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #5 | B guided continuation | Versioned local storage, validation, and searchable history projection | 0.002160894 |
 | #5 | Supervisor motion | Drawer shell and gestures; no paid calls | 0.000000000 |
 
-**Issue #5 cumulative so far: $0.009966090.** Project estimate ~$0.32 (metered subtotal $0.203418450 plus approximate original $0.12).
+| #5 | C guided continuation | History persistence and search unit tests | 0.001655808 |
+
+**Issue #5 cumulative so far: $0.011621898.** Project estimate ~$0.33 (metered subtotal $0.205074258 plus approximate original $0.12).

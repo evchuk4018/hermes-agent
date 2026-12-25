@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Menu, Search, SquarePen, X, MessageCircle, Pin } from 'lucide-react'
 import './stalker-drawer.css'
 
@@ -25,10 +25,14 @@ interface Drag {
   x: number
   y: number
   start: number
-  t: number
+  originX: number
+  previousX: number
+  previousTime: number
+  velocity: number
   locked: boolean
 }
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
+const settleRate = 29 // critically damped angular frequency, radians per second
 
 export function StalkerChatDrawer({
   enabled,
@@ -42,7 +46,6 @@ export function StalkerChatDrawer({
   onDelete
 }: Props) {
   const [open, setOpen] = useState(false)
-  const [dragProgress, setDragProgress] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -54,32 +57,89 @@ export function StalkerChatDrawer({
   const close = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const drag = useRef<Drag | null>(null)
+  const position = useRef(0)
+  const target = useRef(0)
+  const frame = useRef<number | null>(null)
+  const ignoreClickUntil = useRef(0)
+  const focusOnOpen = useRef(false)
   const actual = enabled && open
-  const progress = enabled ? (dragProgress ?? (open ? 1 : 0)) : 0
-  function dismiss() {
-    setOpen(false)
+
+  // Only one CSS custom property changes during drag/settling. The whole chat
+  // tree remains mounted and doesn't re-render for every pointer or RAF event.
+  function paint(value: number) {
+    position.current = clamp(value)
+    root.current?.style.setProperty('--drawer-progress', String(position.current))
+  }
+  function stopAnimation() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current)
+    frame.current = null
+    root.current?.removeAttribute('data-settling')
+  }
+  function resetDrawer() {
     setQuery('')
     setEditing(null)
     setRenaming(false)
     setDeleting(false)
-    setDragProgress(null)
+  }
+  function complete(next: number) {
+    paint(next)
+    stopAnimation()
+    if (next === 0) resetDrawer()
+  }
+  function settle(next: number, velocity = 0) {
+    stopAnimation()
+    const from = position.current
+    target.current = next
+    setOpen(next === 1)
+    root.current?.removeAttribute('data-dragging')
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || Math.abs(next - from) < 0.001) {
+      complete(next)
+      return
+    }
+    root.current?.setAttribute('data-settling', 'true')
+    // Analytic critically damped spring. Carries the finger's release velocity
+    // into the animation and starts at its current painted position, even if
+    // another gesture interrupted a previous spring. No frame-dependent drift.
+    const initial = from - next
+    const rate = settleRate
+    const v = Math.max(-4.5, Math.min(4.5, velocity))
+    const slope = v + rate * initial
+    const started = performance.now()
+    function tick(now: number) {
+      const t = (now - started) / 1000
+      const decay = Math.exp(-rate * t)
+      const offset = (initial + slope * t) * decay
+      const speed = (slope - rate * (initial + slope * t)) * decay
+      paint(next + offset)
+      if ((Math.abs(offset) < 0.004 && Math.abs(speed) < 0.09) || t > 0.34) complete(next)
+      else frame.current = requestAnimationFrame(tick)
+    }
+    frame.current = requestAnimationFrame(tick)
+  }
+  function dismiss() {
+    settle(0)
   }
   useEffect(() => {
     if (!enabled) {
-      dismiss()
+      target.current = 0
       drag.current = null
+      root.current?.removeAttribute('data-dragging')
+      setOpen(false)
+      complete(0)
     }
   }, [enabled])
+  useEffect(() => () => stopAnimation(), [])
   useEffect(() => {
     if (!actual) return
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         dismiss()
-        menu.current?.focus()
+        requestAnimationFrame(() => menu.current?.focus({ preventScroll: true }))
       }
     }
     window.addEventListener('keydown', handler)
-    close.current?.focus({ preventScroll: true })
+    if (focusOnOpen.current) close.current?.focus({ preventScroll: true })
+    focusOnOpen.current = false
     return () => window.removeEventListener('keydown', handler)
   }, [actual])
   function pointerDown(e: PointerEvent<HTMLDivElement>) {
@@ -87,18 +147,21 @@ export function StalkerChatDrawer({
     const el = e.target as HTMLElement
     if (
       el.closest('input,textarea,a,select,pre,code,table,.stalker-table-scroll,[contenteditable=true]') ||
-      (el.closest('button') && !(actual && el.closest('.stalker-drawer-thread'))) ||
+      (el.closest('button') && !(position.current > 0 && el.closest('.stalker-drawer-thread'))) ||
       window.getSelection()?.toString()
     )
       return
     const x = e.clientX - (root.current?.getBoundingClientRect().left ?? 0)
-    if (!actual && x > 24) return
+    if (position.current < 0.015 && x > 24) return
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      start: actual ? 1 : 0,
-      t: performance.now(),
+      start: position.current,
+      originX: e.clientX,
+      previousX: e.clientX,
+      previousTime: performance.now(),
+      velocity: 0,
       locked: false
     }
   }
@@ -107,34 +170,54 @@ export function StalkerChatDrawer({
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x,
       dy = e.clientY - d.y
+    const now = performance.now()
+    const elapsed = Math.max(1, now - d.previousTime)
+    const width = pane.current?.offsetWidth || 320
+    const instant = ((e.clientX - d.previousX) / width) * (1000 / elapsed)
+    // A time-weighted low-pass on recent samples, not average velocity over
+    // the whole gesture. Slow drags followed by a flick still flick naturally.
+    const alpha = 1 - Math.exp(-elapsed / 25)
+    d.velocity += (instant - d.velocity) * alpha
+    d.previousX = e.clientX
+    d.previousTime = now
     if (!d.locked) {
-      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) {
+      if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) {
         drag.current = null
         return
       }
-      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.15) return
-      if ((d.start === 0 && dx < 0) || (d.start === 1 && dx > 0)) {
+      if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(dy) * 1.15) return
+      if ((position.current < 0.001 && dx < 0) || (position.current > 0.999 && dx > 0)) {
         drag.current = null
         return
       }
       d.locked = true
+      if (frame.current !== null) {
+        // Interrupt an in-flight settle at its visible position, not its
+        // logical target. A rapid reverse gesture must never snap to an end.
+        d.start = position.current
+        d.originX = e.clientX
+        stopAnimation()
+      }
+      root.current?.setAttribute('data-dragging', 'true')
       e.currentTarget.setPointerCapture(e.pointerId)
     }
-    setDragProgress(clamp(d.start + dx / (pane.current?.offsetWidth || 320)))
+    paint(d.start + (e.clientX - d.originX) / width)
   }
   function finish(e: PointerEvent<HTMLDivElement>, cancel = false) {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
-    if (d.locked && !cancel) {
-      const dx = e.clientX - d.x
-      const w = pane.current?.offsetWidth || 320
-      const velocity = dx / Math.max(1, performance.now() - d.t)
-      const next = d.start === 0 ? dx > w * 0.32 || velocity > 0.5 : !(dx < -w * 0.32 || velocity < -0.5)
-      if (next) setOpen(true)
-      else dismiss()
+    if (!d.locked) return
+    ignoreClickUntil.current = performance.now() + 50
+    if (cancel) {
+      settle(target.current)
+      return
     }
-    setDragProgress(null)
+    const velocity = performance.now() - d.previousTime > 90 ? 0 : d.velocity
+    const projection = position.current + velocity * 0.105
+    const next = clamp(projection) >= 0.5 ? 1 : 0
+    focusOnOpen.current = false
+    settle(next, velocity)
   }
   const matched = threads.filter(
     t =>
@@ -239,13 +322,23 @@ export function StalkerChatDrawer({
     <div
       className="stalker-drawer-root"
       ref={root}
-      data-dragging={dragProgress !== null}
       data-drawer-open={actual}
-      style={{ '--drawer-progress': progress } as CSSProperties}
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
       onPointerUp={e => finish(e)}
       onPointerCancel={e => finish(e, true)}
+      onLostPointerCapture={e => {
+        // Native touch initially auto-captures its hit child. Promoting
+        // capture to the root emits lostpointercapture on that child; only an
+        // actual loss by the root means our drag has been interrupted.
+        if (e.target === e.currentTarget) finish(e, true)
+      }}
+      onClickCapture={e => {
+        if (performance.now() < ignoreClickUntil.current) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
     >
       <aside className="stalker-drawer" ref={pane} aria-label="Chat history" aria-hidden={!actual} inert={!actual}>
         <header className="stalker-drawer-header">
@@ -317,7 +410,12 @@ export function StalkerChatDrawer({
               className="stalker-drawer-icon"
               aria-label="Open chat history"
               aria-expanded={actual}
-              onClick={() => setOpen(true)}
+              onClick={e => {
+                // Keyboard/assistive activation has no pointer click count.
+                // Touch opens leave the close control unfocused and clean.
+                focusOnOpen.current = e.detail === 0
+                settle(1)
+              }}
             >
               <Menu size={21} />
             </button>

@@ -1,6 +1,6 @@
 .stalker-drawer-root {
   --drawer-width: min(84vw, 340px);
-  --drawer-motion: 340ms cubic-bezier(0.19, 0.86, 0.26, 1);
+  --drawer-progress: 0;
   position: relative;
   display: flex;
   flex: 1;
@@ -10,9 +10,6 @@
   overflow: hidden;
   touch-action: pan-y;
   background: #0e0e0e;
-}
-.stalker-drawer-root[data-dragging='true'] {
-  --drawer-motion: 0ms;
 }
 .stalker-drawer-stage {
   position: relative;
@@ -24,7 +21,6 @@
   width: 100%;
   background: #000;
   transform: translate3d(calc(var(--drawer-progress) * var(--drawer-width)), 0, 0);
-  transition: transform var(--drawer-motion);
   z-index: 2;
 }
 .stalker-drawer {
@@ -38,7 +34,6 @@
   background: #191919;
   color: #f4f4f4;
   transform: translate3d(calc((var(--drawer-progress) - 1) * var(--drawer-width)), 0, 0);
-  transition: transform var(--drawer-motion);
   z-index: 1;
   overflow: hidden;
 }
@@ -48,11 +43,8 @@
   width: 100%;
   z-index: 3;
   background: #000;
-  opacity: calc(var(--drawer-progress) * 0.46);
+  opacity: calc(var(--drawer-progress) * 0.38);
   transform: translate3d(calc(var(--drawer-progress) * var(--drawer-width)), 0, 0);
-  transition:
-    transform var(--drawer-motion),
-    opacity var(--drawer-motion);
   pointer-events: none;
 }
 .stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-shade {
@@ -93,11 +85,11 @@
   background: #292929;
   color: #eee;
   cursor: pointer;
-  transition:
-    transform 170ms cubic-bezier(0.2, 0.9, 0.25, 1),
-    background 170ms;
+  transition: transform 125ms cubic-bezier(0.16, 0.85, 0.3, 1.25), background 110ms;
+  -webkit-tap-highlight-color: transparent;
 }
-.stalker-drawer-root button:active {
+.stalker-drawer button:active,
+.stalker-chat-header button:active {
   transform: scale(0.94);
 }
 .stalker-drawer-icon:active {
@@ -155,7 +147,7 @@
   align-items: center;
   border-radius: 12px;
   margin: 2px 0;
-  transition: background 180ms;
+  transition: background 125ms;
 }
 .stalker-drawer-row[data-selected='true'] {
   background: #282828;
@@ -172,7 +164,8 @@
   cursor: pointer;
   gap: 10px;
   padding: 11px 7px;
-  transition: transform 180ms;
+  transition: transform 125ms cubic-bezier(0.16, 0.85, 0.3, 1.25);
+  -webkit-tap-highlight-color: transparent;
 }
 .stalker-drawer-thread svg {
   color: #a7a7a7;
@@ -248,9 +241,52 @@
   color: #171717;
   box-shadow: 0 4px 14px #0005;
 }
+/* Content eases into place with the actual gesture, not a delayed
+   entrance animation. No opacity flicker on rapid reversals. */
+.stalker-drawer-header,
+.stalker-drawer-search,
+.stalker-drawer-list,
+.stalker-drawer footer {
+  transform: translate3d(calc((var(--drawer-progress) - 1) * 14px), 0, 0);
+  opacity: calc(0.78 + var(--drawer-progress) * 0.22);
+}
+.stalker-drawer-root[data-dragging='true'] .stalker-drawer-stage,
+.stalker-drawer-root[data-settling='true'] .stalker-drawer-stage,
+.stalker-drawer-root[data-dragging='true'] .stalker-drawer,
+.stalker-drawer-root[data-settling='true'] .stalker-drawer,
+.stalker-drawer-root[data-dragging='true'] .stalker-drawer-shade,
+.stalker-drawer-root[data-settling='true'] .stalker-drawer-shade {
+  will-change: transform, opacity;
+}
+.stalker-drawer-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 12px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #000);
+  opacity: calc(var(--drawer-progress) * 0.18);
+}
+.stalker-drawer-row:has(.stalker-drawer-thread:active) {
+  background: #303030;
+}
+.stalker-drawer button:focus-visible,
+.stalker-chat-header button:focus-visible {
+  outline: 2px solid #ff1493;
+  outline-offset: 2px;
+}
 @media (prefers-reduced-motion: reduce) {
-  .stalker-drawer-root {
-    --drawer-motion: 0ms;
+  .stalker-drawer-header,
+  .stalker-drawer-search,
+  .stalker-drawer-list,
+  .stalker-drawer footer {
+    transform: none;
+    opacity: 1;
+  }
+  .stalker-drawer button,
+  .stalker-chat-header button,
+  .stalker-drawer-row {
+    transition: none;
   }
 }
 .stalker-drawer-root .stalker-panel-scroll,
@@ -260,4 +296,15 @@
 .stalker-drawer-root .stalker-panel-scroll pre,
 .stalker-drawer-root .stalker-panel-scroll table {
   touch-action: auto;
+}
+
+.stalker-drawer-actions {
+  animation: stalker-actions-enter 145ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes stalker-actions-enter {
+  from { opacity: 0; transform: translate3d(0,-5px,0); }
+  to { opacity: 1; transform: translate3d(0,0,0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stalker-drawer-actions { animation: none; }
 }

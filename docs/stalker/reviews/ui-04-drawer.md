@@ -41,3 +41,54 @@ C guided continuation, tests: $0.001655808.
 Supervisor integration, motion correction and QA: $0.
 **Cumulative issue #5 $0.011621898.** See the main cost ledger for project totals.
 Do not merge until the owner approves.
+
+## Owner revision — native agent swarm
+
+Revised at Evan's explicit request: quicker, smoother drawer and entirely
+bubble-free copy controls. Four native subagents handled implementation,
+copy design, independent visual criticism, and independent real browser QA;
+supervisor integrated and repeated the render and regression tests. No
+additional OpenCode or DeepSeek API calls.
+
+- Direct pointer updates paint only the drawer progress CSS property, rather
+  than re-rendering the full chat on every pointer frame. Analytic critically
+  damped spring is interruptible at the current painted position and carries
+  release velocity; subtle search/list parallax follows the same progress.
+  Rapid reversal, horizontal-vs-vertical lock, and pointer capture handoff
+  are tested; the first implementation's actual touch-open failure was
+  caught and fixed rather than accepted.
+- Message and code copy surfaces are transparent, borderless and shadowless.
+  The message affordance retains a 44px invisible touch target, glyph-only
+  elastic press/rebound, and a pink animated check; clipboard content is
+  unchanged. Keyboard focus remains available without a bright ring on
+  touch-open.
+- [New real-time capture](ui-04-drawer-revision.gif);
+  [resting copy controls](ui-04-copy-idle.png);
+  [copied state](ui-04-copy-success.png).
+- [Independent baseline data](ui-04-browser-baseline.json) and
+  [revised data](ui-04-browser-revision.json), captured via actual Chromium
+  painted transforms. [Reproducible optional QA harness](ui-04-browser-qa.cjs)
+  requires Playwright and a running fixture, not a new app dependency.
+
+| Emulated viewport | Previous open/close | Revised open/close |
+| --- | ---: | ---: |
+| 390×844 | 323/306 ms | 284/280 ms |
+| 360×780 | 292/297 ms | 256/279 ms |
+| 844×390 | 338/298 ms | 274/270 ms |
+
+Maximum finger tracking error under 0.29 CSS px across 12 sampled touch
+movements. All three sizes passed actual reversal, rapid open/close,
+vertical cancellation, horizontal table scrolling, draft/history and
+message/code clipboard verification; no page errors or external requests.
+Native swipe/touch does not show the close-button focus ring; keyboard Enter
+and Escape work. All 50 focused tests, typecheck and production build
+passed again. Physical-device timing is not verified, and emulated timing
+depends on machine workload.
+
+Supervisor captured the final running app at real elapsed frame timestamps;
+the native GIF is resampled for playback, not a mocked animation. Independent
+visual reviewer confirmed the motion and copy improvements and the
+supervisor removed the remaining unwanted touch-open ring.
+
+**Additional DeepSeek cost $0.000000000; cumulative issue cost $0.011621898.**
+Await further owner review; do not merge automatically.

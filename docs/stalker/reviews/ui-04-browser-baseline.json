@@ -1,0 +1,107 @@
+[
+  {
+    "width": 390,
+    "height": 844,
+    "opening": {
+      "settle_ms": 323,
+      "first_motion_ms": 39,
+      "frames": 22,
+      "largest_jump": 70.68
+    },
+    "closing": {
+      "settle_ms": 306,
+      "first_motion_ms": 40,
+      "frames": 20,
+      "largest_jump": 70.60000000000002
+    },
+    "max_drag_error_px": 0.2879999999999825,
+    "copy_css": {
+      "background": "rgba(0, 0, 0, 0)",
+      "border": "1px",
+      "borderColor": "rgb(50, 50, 50)",
+      "shadow": "rgb(17, 17, 17) 0px 3px 0px 0px, rgba(0, 0, 0, 0.28) 0px 5px 12px 0px",
+      "width": 35,
+      "height": 33,
+      "pseudo": "1"
+    },
+    "clipboard": true,
+    "code_clipboard": true,
+    "table_scroll_px": 115,
+    "reverse": true,
+    "quick_tap": true,
+    "vertical_cancel": true,
+    "history": true,
+    "page_errors": 0,
+    "external_requests": 0
+  },
+  {
+    "width": 360,
+    "height": 780,
+    "opening": {
+      "settle_ms": 292,
+      "first_motion_ms": 26,
+      "frames": 20,
+      "largest_jump": 65.02
+    },
+    "closing": {
+      "settle_ms": 297,
+      "first_motion_ms": 30,
+      "frames": 20,
+      "largest_jump": 64.87
+    },
+    "max_drag_error_px": 0.28800000000003934,
+    "copy_css": {
+      "background": "rgba(0, 0, 0, 0)",
+      "border": "1px",
+      "borderColor": "rgb(50, 50, 50)",
+      "shadow": "rgb(17, 17, 17) 0px 3px 0px 0px, rgba(0, 0, 0, 0.28) 0px 5px 12px 0px",
+      "width": 35,
+      "height": 33,
+      "pseudo": "1"
+    },
+    "clipboard": true,
+    "code_clipboard": true,
+    "table_scroll_px": 152,
+    "reverse": true,
+    "quick_tap": true,
+    "vertical_cancel": true,
+    "history": true,
+    "page_errors": 0,
+    "external_requests": 0
+  },
+  {
+    "width": 844,
+    "height": 390,
+    "opening": {
+      "settle_ms": 338,
+      "first_motion_ms": 21,
+      "frames": 19,
+      "largest_jump": 73.2
+    },
+    "closing": {
+      "settle_ms": 298,
+      "first_motion_ms": 31,
+      "frames": 20,
+      "largest_jump": 73.54000000000002
+    },
+    "max_drag_error_px": 2.842170943040401e-14,
+    "copy_css": {
+      "background": "rgba(0, 0, 0, 0)",
+      "border": "1px",
+      "borderColor": "rgb(50, 50, 50)",
+      "shadow": "rgb(17, 17, 17) 0px 3px 0px 0px, rgba(0, 0, 0, 0.28) 0px 5px 12px 0px",
+      "width": 35,
+      "height": 33,
+      "pseudo": "1"
+    },
+    "clipboard": true,
+    "code_clipboard": true,
+    "table_scroll_px": 115,
+    "reverse": true,
+    "quick_tap": true,
+    "vertical_cancel": true,
+    "history": true,
+    "page_errors": 0,
+    "external_requests": 0
+  }
+]

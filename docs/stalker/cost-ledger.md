@@ -52,4 +52,7 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | --- | --- | --- | ---: |
 | #5 | A | Timed out after reading source; no edits | 0.007805196 |
 
-**Issue #5 cumulative so far: $0.007805196.** Project estimate ~$0.32 (metered subtotal $0.201257556 plus approximate original $0.12).
+| #5 | B guided continuation | Versioned local storage, validation, and searchable history projection | 0.002160894 |
+| #5 | Supervisor motion | Drawer shell and gestures; no paid calls | 0.000000000 |
+
+**Issue #5 cumulative so far: $0.009966090.** Project estimate ~$0.32 (metered subtotal $0.203418450 plus approximate original $0.12).

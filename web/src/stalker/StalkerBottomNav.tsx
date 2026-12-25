@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { StalkerTab } from "./types";
 import "./stalker-bottom-nav.css";
@@ -8,7 +8,7 @@ const TABS: { id: StalkerTab; label: string }[] = [
   { id: "chat", label: "Chat" },
 ];
 
-const MORPH_DURATION_MS = 280;
+const MORPH_DURATION_MS = 520;
 const FROG_EYE_RADIUS = 1.8;
 const EYE_CENTERS: [number, number][] = [
   [6.5, 7.4],
@@ -51,13 +51,32 @@ const FROG_COORDS: number[] = [
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+const phase = (p: number, start: number, end: number) =>
+  clamp01((p - start) / (end - start));
+
+// A traveling deformation, rather than having every petal move in lockstep.
+// Endpoints are exact; the ripple exists only while the silhouette is moving.
+function liquidCoordinate(x: number, y: number, fx: number, fy: number, p: number) {
+  const energy = Math.sin(Math.PI * p);
+  const amount = clamp01(p + 0.22 * energy * (y - 12) / 12);
+  const px = x + (fx - x) * amount;
+  const py = y + (fy - y) * amount;
+  const angle = Math.atan2(py - 12, px - 12);
+  const ripple = 0.085 * energy * energy * Math.sin(3 * angle - 2 * Math.PI * p);
+  return [round3(px + (px - 12) * ripple), round3(py + (py - 12) * ripple)];
+}
+
 
 function buildMorphPath(progress: number): string {
   const coords: number[] = new Array(FLOWER_COORDS.length);
-  for (let i = 0; i < FLOWER_COORDS.length; i += 1) {
-    coords[i] = round3(
-      FLOWER_COORDS[i] + (FROG_COORDS[i] - FLOWER_COORDS[i]) * progress,
+  for (let i = 0; i < FLOWER_COORDS.length; i += 2) {
+    const [x, y] = liquidCoordinate(
+      FLOWER_COORDS[i], FLOWER_COORDS[i + 1],
+      FROG_COORDS[i], FROG_COORDS[i + 1], progress,
     );
+    coords[i] = x;
+    coords[i + 1] = y;
   }
 
   let d = `M${coords[0]} ${coords[1]}`;
@@ -68,7 +87,7 @@ function buildMorphPath(progress: number): string {
   }
   d += " Z";
 
-  const eyeT = Math.min(1, Math.max(0, (progress - 0.5) / 0.5));
+  const eyeT = phase(progress, 0.52, 0.88);
   const radius = round3(FROG_EYE_RADIUS * smoothstep(eyeT));
   if (radius > 0) {
     for (const [cx, cy] of EYE_CENTERS) {
@@ -89,6 +108,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function AgentIcon({ active }: { active: boolean }) {
+  const clipId = useId();
   const initialProgress = active ? 1 : 0;
   const [progress, setProgress] = useState(initialProgress);
   const progressRef = useRef(initialProgress);
@@ -113,7 +133,8 @@ function AgentIcon({ active }: { active: boolean }) {
     const tick = (now: number) => {
       if (startTime === null) startTime = now;
       const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / MORPH_DURATION_MS);
+      const duration = Math.max(160, MORPH_DURATION_MS * Math.abs(target - from));
+      const t = Math.min(1, elapsed / duration);
       const eased = smoothstep(t);
       const next = from + (target - from) * eased;
       progressRef.current = next;
@@ -137,7 +158,39 @@ function AgentIcon({ active }: { active: boolean }) {
     };
   }, [active]);
 
-  const displayProgress = prefersReducedMotion() ? (active ? 1 : 0) : progress;
+  const p = prefersReducedMotion() ? (active ? 1 : 0) : progress;
+  const silhouette = buildMorphPath(p);
+
+  // Surface tension first pulls the flower inward, then the new head swells
+  // and settles. The bend and droplets retrace the same path on deselection.
+  const energy = Math.sin(Math.PI * p);
+  const squash = 0.22 * energy * Math.cos(3 * Math.PI * p);
+  const lift = -2.6 * Math.sin(Math.PI * phase(p, 0.12, 0.92));
+  const sx = 1 + squash;
+  const sy = 1 - 0.74 * squash;
+  const angle = 7 * energy * Math.sin(2 * Math.PI * p);
+  const transform = `translate(12 ${round3(12 + lift)}) rotate(${round3(angle)}) scale(${round3(sx)} ${round3(sy)}) translate(-12 -12)`;
+
+  // White liquid rises along a rolling meniscus; both eye holes are part of
+  // the clipping silhouette, so they stay genuinely transparent.
+  const fill = smoothstep(phase(p, 0.09, 0.87));
+  const level = 28 - 34 * fill;
+  const wave = 3.6 * energy;
+  const crest = wave * Math.sin(2.5 * Math.PI * p);
+  const liquid = `M-8 ${round3(level + crest)}
+    C-1 ${round3(level - wave)} 3 ${round3(level - wave)} 10 ${round3(level)}
+    S19 ${round3(level + wave)} 24 ${round3(level - crest)}
+    S31 ${round3(level - wave)} 32 ${round3(level)}
+    V34 H-8 Z`;
+  const outline = 1.8 * (1 - smoothstep(phase(p, 0.56, 0.96)));
+
+  // Tiny ballistic droplets detach from the swelling head, curl up and
+  // disappear before the icon settles. No particles survive at rest.
+  const droplets = [
+    { start: 0.33, end: 0.84, x: 6, dx: -6.1, y: 8, height: 11.4, radius: 1.35 },
+    { start: 0.42, end: 0.96, x: 18, dx: 6.2, y: 7, height: 10.8, radius: 1.55 },
+    { start: 0.48, end: 0.91, x: 12, dx: -1.9, y: 6, height: 12.1, radius: 0.88 },
+  ];
 
   return (
     <svg
@@ -147,17 +200,46 @@ function AgentIcon({ active }: { active: boolean }) {
       height="24"
       aria-hidden="true"
       focusable="false"
-      data-morph-progress={displayProgress.toFixed(3)}
+      style={{ overflow: "visible" }}
+      data-morph-progress={p.toFixed(3)}
     >
-      <path
-        d={buildMorphPath(displayProgress)}
-        fill="currentColor"
-        fillOpacity={displayProgress}
-        fillRule="evenodd"
-        stroke="currentColor"
-        strokeWidth={round3(1.8 * (1 - displayProgress))}
-        strokeLinejoin="round"
-      />
+      <defs>
+        <clipPath id={clipId}>
+          <path d={silhouette} clipRule="evenodd" />
+        </clipPath>
+      </defs>
+      <g transform={transform}>
+        <path d={liquid} fill="currentColor" clipPath={`url(#${clipId})`} />
+        <path
+          data-icon-outline
+          d={silhouette}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={round3(outline)}
+          strokeLinejoin="round"
+        />
+      </g>
+      {droplets.map((drop, i) => {
+        const t = phase(p, drop.start, drop.end);
+        const arc = Math.sin(Math.PI * t);
+        if (t === 0 || t === 1) return null;
+        const radius = drop.radius * Math.pow(arc, 0.8);
+        const cx = drop.x + drop.dx * t;
+        const cy = drop.y - drop.height * arc + 1.2 * t;
+        return (
+          <ellipse
+            key={i}
+            data-liquid-droplet
+            cx={round3(cx)}
+            cy={round3(cy)}
+            rx={round3(radius * (0.8 + 0.2 * arc))}
+            ry={round3(radius * (1.25 - 0.25 * arc))}
+            transform={`rotate(${round3(drop.dx * 5 * (1 - t))} ${round3(cx)} ${round3(cy)})`}
+            opacity={round3(Math.min(1, 2.4 * arc))}
+            fill="currentColor"
+          />
+        );
+      })}
     </svg>
   );
 }

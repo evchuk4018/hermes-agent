@@ -37,4 +37,5 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #4 | A | In-memory thread/message feed and streaming | 0.023407008 |
 | #4 | B | Rich Markdown/math, attachments, source progress; timed out after edits | 0.043896072 |
 | #4 | C1 guided continuation | Supervisor-reviewed source pill and copy/loading polish | 0.012668106 |
-| | **Issue #4 running subtotal** | In progress | **0.079971186** |
+| #4 | C2 guided continuation | Incremental rendering pacing and scroll anchoring | 0.021862944 |
+| | **Issue #4 running subtotal** | In progress | **0.101834130** |

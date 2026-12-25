@@ -1,0 +1,92 @@
+[
+  {
+    "width": 390,
+    "height": 844,
+    "opening": {
+      "settle_ms": 236,
+      "visible_95_ms": 170,
+      "first_motion_ms": 20,
+      "frames": 11,
+      "largest_jump": 211.37000000000003
+    },
+    "closing": {
+      "settle_ms": 238,
+      "visible_95_ms": 155,
+      "first_motion_ms": 55,
+      "frames": 10,
+      "largest_jump": 211.26999999999998
+    },
+    "closed": {
+      "progress": 0,
+      "stageX": 0,
+      "stageY": 0,
+      "stageFilter": "none",
+      "fgX": -56,
+      "fgY": 0,
+      "fgOpacity": 0,
+      "shadeOpacity": 0,
+      "shadeBackdrop": "blur(0px) brightness(1) saturate(0.85)",
+      "shadeFilter": "none",
+      "fgBackdrop": "none",
+      "fgWidth": 390,
+      "fgHeight": 844,
+      "stageWidth": 390,
+      "stageHeight": 844
+    },
+    "opened": {
+      "progress": 1,
+      "stageX": 0,
+      "stageY": 0,
+      "stageFilter": "none",
+      "fgX": 0,
+      "fgY": 0,
+      "fgOpacity": 1,
+      "shadeOpacity": 1,
+      "shadeBackdrop": "blur(24px) brightness(0.7) saturate(0.85)",
+      "shadeFilter": "none",
+      "fgBackdrop": "none",
+      "fgWidth": 390,
+      "fgHeight": 844,
+      "stageWidth": 390,
+      "stageHeight": 844
+    },
+    "midDrag": {
+      "dx": 140.4,
+      "x": 140.39999389648438,
+      "progress": 0.35999998434995995,
+      "stageX": 0,
+      "stageY": 0,
+      "stageFilter": "none",
+      "fgX": -39.2,
+      "fgY": 0,
+      "fgOpacity": 0.3,
+      "shadeOpacity": 0.36,
+      "shadeBackdrop": "blur(8.64px) brightness(0.892) saturate(0.85)",
+      "shadeFilter": "none",
+      "fgBackdrop": "none",
+      "fgWidth": 390,
+      "fgHeight": 844,
+      "stageWidth": 390,
+      "stageHeight": 844
+    },
+    "max_drag_error_px": 0.000012207031261368684,
+    "copy_css": {
+      "background": "rgba(0, 0, 0, 0)",
+      "border": "0px",
+      "borderColor": "rgb(159, 159, 159)",
+      "shadow": "none",
+      "width": 44,
+      "height": 44,
+      "pseudo": "1"
+    },
+    "clipboard": true,
+    "code_clipboard": true,
+    "table_scroll_px": 165,
+    "reverse": true,
+    "quick_tap": true,
+    "vertical_cancel": true,
+    "history": true,
+    "page_errors": 0,
+    "external_requests": 0
+  }
+]

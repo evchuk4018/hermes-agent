@@ -1,6 +1,11 @@
+/* Full-screen menu glass. The conversation stays in place under the
+   backdrop; only the glass and its foreground move with the gesture. */
 .stalker-drawer-root {
-  --drawer-width: min(84vw, 340px);
+  --drawer-width: 100%;
   --drawer-progress: 0;
+  --drawer-p: clamp(0, var(--drawer-progress), 1);
+  --drawer-glass-p: clamp(0, calc(var(--drawer-p) / .65), 1);
+  --drawer-foreground-p: clamp(0, calc((var(--drawer-p) - .25) / .65), 1);
   position: relative;
   display: flex;
   flex: 1;
@@ -9,7 +14,7 @@
   width: 100%;
   overflow: hidden;
   touch-action: pan-y;
-  background: #0e0e0e;
+  background: #000;
 }
 .stalker-drawer-stage {
   position: relative;
@@ -20,35 +25,71 @@
   min-height: 0;
   width: 100%;
   background: #000;
-  transform: translate3d(calc(var(--drawer-progress) * var(--drawer-width)), 0, 0);
-  z-index: 2;
-}
-.stalker-drawer {
-  position: absolute;
-  inset: 0 auto 0 0;
-  display: flex;
-  flex-direction: column;
-  width: var(--drawer-width);
-  box-sizing: border-box;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px max(15px, env(safe-area-inset-bottom, 0px));
-  background: #191919;
-  color: #f4f4f4;
-  transform: translate3d(calc((var(--drawer-progress) - 1) * var(--drawer-width)), 0, 0);
-  z-index: 1;
-  overflow: hidden;
+  z-index: 0;
 }
 .stalker-drawer-shade {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 100%;
-  z-index: 3;
-  background: #000;
-  opacity: calc(var(--drawer-progress) * 0.38);
-  transform: translate3d(calc(var(--drawer-progress) * var(--drawer-width)), 0, 0);
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
+  opacity: var(--drawer-glass-p);
+  background:
+    radial-gradient(ellipse at 35% 42%, rgba(99, 15, 57, .14), transparent 49%),
+    linear-gradient(90deg, rgba(31,31,31,.74) 0%, rgba(26,26,26,.68) 43%, rgba(12,12,12,.85) 74%, rgba(0,0,0,.97) 100%);
+  -webkit-backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
+  backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
 }
 .stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-shade {
   pointer-events: auto;
+}
+.stalker-drawer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  z-index: 2;
+  color: #f5f5f5;
+  pointer-events: none;
+}
+.stalker-drawer-content {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: max(68px, calc(env(safe-area-inset-top, 0px) + 26px)) 29px max(31px, calc(env(safe-area-inset-bottom, 0px) + 15px));
+  transform: translate3d(calc((var(--drawer-foreground-p) - 1) * 56px), 0, 0);
+  opacity: var(--drawer-foreground-p);
+}
+.stalker-drawer-root[data-dragging='true'] .stalker-drawer-content,
+.stalker-drawer-root[data-settling='true'] .stalker-drawer-content {
+  will-change: transform, opacity;
+}
+.stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-destinations,
+.stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-search,
+.stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-list,
+.stalker-drawer-root[data-drawer-open='true'] .stalker-drawer-footer {
+  pointer-events: auto;
+}
+.stalker-drawer-root button {
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.stalker-drawer button:focus-visible,
+.stalker-chat-header button:focus-visible {
+  outline: 2px solid #ff1493;
+  outline-offset: 2px;
+}
+.stalker-drawer button,
+.stalker-chat-header button {
+  transition: transform 190ms cubic-bezier(.17,.9,.25,1.28), color 130ms ease, background 150ms ease;
+}
+.stalker-drawer button:active,
+.stalker-chat-header button:active {
+  transform: scale(.96);
 }
 .stalker-chat-header {
   display: flex;
@@ -63,46 +104,59 @@
 .stalker-chat-header + .stalker-preview-panels .stalker-panel-scroll {
   padding-top: 8px;
 }
-.stalker-drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 3px 2px 15px;
-  font-size: 22px;
-  letter-spacing: -0.55px;
-}
-.stalker-drawer-root button {
-  font-family: inherit;
-}
-.stalker-drawer-icon,
-.stalker-drawer-new {
+.stalker-drawer-icon {
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
+  padding: 0;
   border-radius: 50%;
   border: 0;
   background: #292929;
   color: #eee;
   cursor: pointer;
-  transition: transform 125ms cubic-bezier(0.16, 0.85, 0.3, 1.25), background 110ms;
-  -webkit-tap-highlight-color: transparent;
 }
-.stalker-drawer button:active,
-.stalker-chat-header button:active {
-  transform: scale(0.94);
+.stalker-drawer-destinations {
+  display: flex;
+  flex-direction: column;
+  flex: none;
 }
-.stalker-drawer-icon:active {
-  background: #383838;
+.stalker-drawer-destination {
+  display: flex;
+  align-items: center;
+  gap: 19px;
+  min-height: 56px;
+  width: 100%;
+  padding: 0;
+  box-sizing: border-box;
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-size: 24px;
+  line-height: 1.18;
+  font-weight: 650;
+  letter-spacing: -.45px;
+  cursor: pointer;
+}
+.stalker-drawer-destination svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
 }
 .stalker-drawer-search {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
-  background: #252525;
-  border-radius: 13px;
-  color: #a5a5a5;
+  margin: 14px 0 2px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  background: rgba(255,255,255,.095);
+  border: 1px solid rgba(255,255,255,.10);
+  border-radius: 24px;
+  color: #f0f0f0;
   flex: none;
 }
 .stalker-drawer-search input {
@@ -113,100 +167,113 @@
   outline: 0;
   color: #eee;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
+}
+.stalker-drawer-search input::placeholder {
+  color: #a7a7a7;
 }
 .stalker-drawer-search button,
 .stalker-drawer-more {
   background: none;
   border: 0;
-  color: #999;
+  color: #eee;
   display: grid;
   place-items: center;
   cursor: pointer;
 }
 .stalker-drawer-list {
   flex: 1;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   min-height: 0;
-  padding-top: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 42px 0 48px;
+  -webkit-mask-image: linear-gradient(#000 0%, #000 calc(100% - 52px), transparent 100%);
+  mask-image: linear-gradient(#000 0%, #000 calc(100% - 52px), transparent 100%);
 }
+.stalker-drawer-list::-webkit-scrollbar { display: none; }
 .stalker-drawer-list h3 {
-  font-size: 12px;
-  color: #a3a3a3;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 12px 4px 6px;
+  font-size: 17.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.15px;
+  margin: 0 0 13px;
+  color: #f5f5f5;
+}
+.stalker-drawer-list h3:not(:first-child) {
+  margin-top: 36px;
 }
 .stalker-drawer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  border-radius: 12px;
-  margin: 2px 0;
-  transition: background 125ms;
-}
-.stalker-drawer-row[data-selected='true'] {
-  background: #282828;
+  min-height: 48px;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .stalker-drawer-thread {
   display: flex;
+  /* Context controls occupy their own line; the title may not collapse to
+     zero width when a rename/pin/delete panel appears below it. */
+  flex: 0 0 100%;
+  width: 100%;
+  box-sizing: border-box;
   min-width: 0;
-  flex: 1;
+  min-height: 48px;
   align-items: center;
   text-align: left;
-  color: #eee;
+  color: #f4f4f4;
   background: none;
   border: 0;
   cursor: pointer;
-  gap: 10px;
-  padding: 11px 7px;
-  transition: transform 125ms cubic-bezier(0.16, 0.85, 0.3, 1.25);
-  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 500;
+  letter-spacing: -.15px;
 }
-.stalker-drawer-thread svg {
-  color: #a7a7a7;
-  flex: none;
-}
-.stalker-drawer-thread span {
+.stalker-drawer-thread > span,
+.stalker-drawer-thread strong {
+  display: block;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.stalker-drawer-thread strong,
-.stalker-drawer-thread small {
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 500;
-  font-size: 14px;
+  white-space: nowrap;
+  font: inherit;
 }
-.stalker-drawer-thread small {
-  font-size: 11px;
-  color: #969696;
-  font-weight: 400;
+.stalker-drawer-thread:active {
+  opacity: .62;
+  transform: scale(.985);
+  transform-origin: left center;
 }
 .stalker-drawer-more {
-  padding: 8px;
-  font-size: 22px;
+  min-height: 40px;
+  min-width: 40px;
+  font-size: 20px;
 }
 .stalker-drawer-actions {
-  flex-basis: 100%;
-  padding: 8px 10px;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 0 14px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  animation: stalker-actions-enter 145ms cubic-bezier(.2,.8,.3,1) both;
 }
 .stalker-drawer-actions button {
-  background: #383838;
+  background: rgba(255,255,255,.10);
   color: #eee;
-  border: 0;
-  padding: 8px 10px;
-  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.1);
+  padding: 8px 12px;
+  border-radius: 18px;
 }
 .stalker-drawer-actions form {
   display: flex;
@@ -217,94 +284,114 @@
   flex-basis: 100%;
   min-width: 0;
   color: white;
-  background: #111;
-  border: 1px solid #666;
-  border-radius: 8px;
+  background: rgba(0,0,0,.3);
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 12px;
   padding: 8px;
   font: inherit;
 }
 .stalker-drawer-actions p,
 .stalker-drawer-empty {
-  font-size: 13px;
-  color: #a3a3a3;
-  margin: 8px;
+  font-size: 15px;
+  color: #c6c6c6;
+  margin: 8px 0;
 }
-.stalker-drawer footer {
+.stalker-drawer-footer {
+  position: relative;
+  z-index: 1;
   display: flex;
-  justify-content: flex-end;
-  padding: 10px 5px 0;
+  gap: 12px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1px 0 5px;
+  margin-top: -34px;
+}
+.stalker-drawer-new,
+.stalker-drawer-footer-tools {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 47px;
+  border-radius: 999px;
+  padding: 0;
 }
 .stalker-drawer-new {
-  width: 45px;
-  height: 45px;
-  background: #eee;
-  color: #171717;
-  box-shadow: 0 4px 14px #0005;
+  gap: 10px;
+  width: 106px;
+  border: 0;
+  background: #ff1493;
+  color: #111;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
 }
-/* Content eases into place with the actual gesture, not a delayed
-   entrance animation. No opacity flicker on rapid reversals. */
-.stalker-drawer-header,
-.stalker-drawer-search,
-.stalker-drawer-list,
-.stalker-drawer footer {
-  transform: translate3d(calc((var(--drawer-progress) - 1) * 14px), 0, 0);
-  opacity: calc(0.78 + var(--drawer-progress) * 0.22);
+.stalker-drawer-new svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
 }
-.stalker-drawer-root[data-dragging='true'] .stalker-drawer-stage,
-.stalker-drawer-root[data-settling='true'] .stalker-drawer-stage,
-.stalker-drawer-root[data-dragging='true'] .stalker-drawer,
-.stalker-drawer-root[data-settling='true'] .stalker-drawer,
-.stalker-drawer-root[data-dragging='true'] .stalker-drawer-shade,
-.stalker-drawer-root[data-settling='true'] .stalker-drawer-shade {
-  will-change: transform, opacity;
+.stalker-drawer-footer-tools {
+  box-sizing: border-box;
+  border: 1px solid rgba(255,255,255,.10);
+  background: rgba(30,30,30,.66);
+  width: 108px;
+  gap: 11px;
+  padding: 0 10px;
 }
-.stalker-drawer-stage::before {
-  content: '';
-  position: absolute;
-  inset: 0 100% 0 auto;
-  width: 12px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, #000);
-  opacity: calc(var(--drawer-progress) * 0.18);
+.stalker-drawer-footer-tools .stalker-drawer-icon {
+  background: transparent;
+  width: 34px;
+  height: 34px;
+  color: #fafafa;
 }
-.stalker-drawer-row:has(.stalker-drawer-thread:active) {
-  background: #303030;
+.stalker-drawer-footer-tools .stalker-drawer-icon svg {
+  width: 24px;
+  height: 24px;
 }
-.stalker-drawer button:focus-visible,
-.stalker-chat-header button:focus-visible {
-  outline: 2px solid #ff1493;
-  outline-offset: 2px;
+.stalker-drawer-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #ff1493;
+  color: #111;
+  cursor: pointer;
 }
-@media (prefers-reduced-motion: reduce) {
-  .stalker-drawer-header,
-  .stalker-drawer-search,
-  .stalker-drawer-list,
-  .stalker-drawer footer {
-    transform: none;
-    opacity: 1;
-  }
-  .stalker-drawer button,
-  .stalker-chat-header button,
-  .stalker-drawer-row {
-    transition: none;
-  }
+.stalker-drawer-close svg {
+  width: 18px;
+  height: 18px;
 }
-.stalker-drawer-root .stalker-panel-scroll,
-.stalker-drawer-list {
+.stalker-drawer-root .stalker-panel-scroll {
   touch-action: pan-y;
 }
 .stalker-drawer-root .stalker-panel-scroll pre,
 .stalker-drawer-root .stalker-panel-scroll table {
   touch-action: auto;
 }
-
-.stalker-drawer-actions {
-  animation: stalker-actions-enter 145ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
-}
 @keyframes stalker-actions-enter {
   from { opacity: 0; transform: translate3d(0,-5px,0); }
   to { opacity: 1; transform: translate3d(0,0,0); }
 }
+@media (max-height: 520px) {
+  .stalker-drawer-content {
+    padding-top: max(14px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(15px, env(safe-area-inset-bottom, 0px));
+  }
+  .stalker-drawer-destinations { flex-direction: row; gap: 28px; }
+  .stalker-drawer-destination { width: auto; min-height: 44px; }
+  .stalker-drawer-list { padding-top: 13px; }
+  .stalker-drawer-list h3:not(:first-child) { margin-top: 20px; }
+}
+@media (max-width: 360px) {
+  .stalker-drawer-content { padding-left: 25px; padding-right: 25px; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .stalker-drawer-content { transform: none; }
+  .stalker-drawer button, .stalker-chat-header button { transition: none; }
   .stalker-drawer-actions { animation: none; }
 }

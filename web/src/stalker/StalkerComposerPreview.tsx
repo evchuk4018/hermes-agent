@@ -43,7 +43,14 @@ function initialHistory(): HistoryState {
         'Pendulum experiment',
         "How does a pendulum's length affect its period?",
         'For small angles, the period is proportional to the square root of the length. Doubling length multiplies the period by the square root of two.'
-      )
+      ),
+      sample('fixture-trip', 'Weekend train trip', 'How should I plan a day trip by train?', 'Choose a walkable destination, check return times, and leave a little flexibility for lunch and exploring.'),
+      sample('fixture-camera', 'Film photography basics', 'What should I know before using a film camera?', 'Start with a consistent ISO film, check exposure before each shot, and keep a small note of settings to learn from your results.'),
+      sample('fixture-soup', 'Mushroom soup recipe', 'How can I make a simple mushroom soup?', 'Brown sliced mushrooms in batches, soften an onion, add broth and thyme, then simmer before blending to your preferred texture.'),
+      sample('fixture-bike', 'Bike chain maintenance', 'What is a simple routine for a bicycle chain?', 'Wipe away dirt, apply chain lubricant sparingly, then wipe off the excess so it does not collect grit.'),
+      sample('fixture-river', 'Bridge sketch practice', 'How do I start sketching a simple truss bridge?', 'Draw the supports and span first, then use a repeated triangular grid to lay out the chords and diagonals.'),
+      sample('fixture-books', 'Reading list ideas', 'What should I include in a reading list?', 'Pick a few books from different genres, add a short reason for each one, and keep room for recommendations as you discover them.'),
+      sample('fixture-coffee', 'Pour-over coffee timing', 'How long should a pour-over brew take?', 'Start with a two-and-a-half to three-minute brew and adjust grind size if the water drains too quickly or slowly.')
     ]
   }
 }
@@ -149,11 +156,13 @@ export function StalkerComposerPreview() {
       data-active-tab={activeTab}
     >
       <StalkerChatDrawer
-        enabled={activeTab === 'chat'}
+        enabled
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
         threads={drawerThreads(history)}
         selected={history.selected}
-        onSelect={select}
-        onNew={createNew}
+        onSelect={id => {select(id); handleSelectTab('chat')}}
+        onNew={() => {createNew(); handleSelectTab('chat')}}
         onRename={rename}
         onPin={pin}
         onDelete={remove}

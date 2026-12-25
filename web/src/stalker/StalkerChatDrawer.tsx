@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { Menu, Search, SquarePen, X, MessageCircle, Pin } from 'lucide-react'
+import { Menu, Search, SquarePen, X, MessageCircle, ChevronLeft } from 'lucide-react'
+import type { StalkerTab } from './types'
 import './stalker-drawer.css'
 
 export interface DrawerThread {
@@ -11,6 +12,8 @@ export interface DrawerThread {
 }
 interface Props {
   enabled: boolean
+  activeTab: StalkerTab
+  onSelectTab: (tab: StalkerTab) => void
   threads: DrawerThread[]
   selected: string
   onSelect: (id: string) => void
@@ -32,10 +35,18 @@ interface Drag {
   locked: boolean
 }
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
-const settleRate = 29 // critically damped angular frequency, radians per second
+const settleRate = 34 // critically damped angular frequency, radians per second
+
+function MenuFrog({ size = 24 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" fillRule="evenodd" d="M15 7.3 C15.4 3.5 19 2.8 21 6 C22.1 8 20.9 10 21.6 11.4 C22.3 13 22.3 14.8 21.6 16.2 C20.5 18.5 18.5 19.7 16.2 20 C14.5 20.3 13 20.4 12 20.4 C10.5 20.4 9 20.3 7.8 20 C5.5 19.7 3.5 18.5 2.4 16.2 C1.7 14.8 1.7 13 2.4 11.4 C3.1 10 1.9 8 3 6 C5 2.8 8.6 3.5 9 7.3 C9.4 8 10.7 7.2 12 7.2 C13.3 7.2 14.6 8 15 7.3 Z M4.7 7.4 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z M15.7 7.4 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z"/>
+  </svg>
+}
 
 export function StalkerChatDrawer({
   enabled,
+  activeTab,
+  onSelectTab,
   threads,
   selected,
   onSelect,
@@ -47,6 +58,7 @@ export function StalkerChatDrawer({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
@@ -62,6 +74,25 @@ export function StalkerChatDrawer({
   const frame = useRef<number | null>(null)
   const ignoreClickUntil = useRef(0)
   const focusOnOpen = useRef(false)
+  const hold = useRef<{ id: string; x: number; y: number; timer: number } | null>(null)
+  const heldRow = useRef<string | null>(null)
+  function cancelHold() {
+    if (hold.current) window.clearTimeout(hold.current.timer)
+    hold.current = null
+  }
+  function showActions(id: string) {
+    setEditing(id)
+    setRenaming(false)
+    setDeleting(false)
+  }
+  function startSearch() {
+    setSearching(true)
+    requestAnimationFrame(() => search.current?.focus())
+  }
+  function stopSearch() {
+    setSearching(false)
+    setQuery('')
+  }
   const actual = enabled && open
 
   // Only one CSS custom property changes during drag/settling. The whole chat
@@ -77,6 +108,9 @@ export function StalkerChatDrawer({
   }
   function resetDrawer() {
     setQuery('')
+    setSearching(false)
+    cancelHold()
+    heldRow.current = null
     setEditing(null)
     setRenaming(false)
     setDeleting(false)
@@ -128,7 +162,7 @@ export function StalkerChatDrawer({
       complete(0)
     }
   }, [enabled])
-  useEffect(() => () => stopAnimation(), [])
+  useEffect(() => () => { stopAnimation(); cancelHold() }, [])
   useEffect(() => {
     if (!actual) return
     const handler = (e: KeyboardEvent) => {
@@ -166,6 +200,7 @@ export function StalkerChatDrawer({
     }
   }
   function pointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 7) cancelHold()
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x,
@@ -204,10 +239,20 @@ export function StalkerChatDrawer({
     paint(d.start + (e.clientX - d.originX) / width)
   }
   function finish(e: PointerEvent<HTMLDivElement>, cancel = false) {
+    cancelHold()
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
-    if (!d.locked) return
+    if (!d.locked) {
+      // A long press inserts action buttons under the finger. Some touch
+      // browsers retarget the release's synthetic click to one of them.
+      // Suppress that single click, not the next deliberate tap.
+      if (heldRow.current) {
+        heldRow.current = null
+        ignoreClickUntil.current = performance.now() + 110
+      }
+      return
+    }
     ignoreClickUntil.current = performance.now() + 50
     if (cancel) {
       settle(target.current)
@@ -228,30 +273,41 @@ export function StalkerChatDrawer({
       <div className="stalker-drawer-row" key={t.id} data-selected={t.id === selected}>
         <button
           className="stalker-drawer-thread"
+          aria-haspopup={onRename || onPin || onDelete ? 'menu' : undefined}
+          onPointerDown={e => {
+            heldRow.current = null
+            if (!(onRename || onPin || onDelete) || e.button !== 0) return
+            cancelHold()
+            hold.current = {
+              id: t.id, x: e.clientX, y: e.clientY,
+              timer: window.setTimeout(() => {
+                heldRow.current = t.id
+                hold.current = null
+                showActions(t.id)
+              }, 470)
+            }
+          }}
+          onContextMenu={e => {
+            if (!(onRename || onPin || onDelete)) return
+            e.preventDefault()
+            if (hold.current?.id === t.id) heldRow.current = t.id
+            cancelHold()
+            showActions(t.id)
+          }}
+          onKeyDown={e => {
+            if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+              e.preventDefault()
+              showActions(t.id)
+            }
+          }}
           onClick={() => {
+            if (heldRow.current === t.id) { heldRow.current = null; return }
             onSelect(t.id)
             dismiss()
           }}
         >
-          <MessageCircle size={17} />
-          <span>
-            <strong>{t.title}</strong>
-            {t.preview && <small>{t.preview}</small>}
-          </span>
+          <span>{t.title}</span>
         </button>
-        {(onRename || onPin || onDelete) && (
-          <button
-            className="stalker-drawer-more"
-            aria-label={'Actions for ' + t.title}
-            onClick={() => {
-              setEditing(editing === t.id ? null : t.id)
-              setRenaming(false)
-              setDeleting(false)
-            }}
-          >
-            ···
-          </button>
-        )}
         {editing === t.id && (
           <div className="stalker-drawer-actions">
             {renaming ? (
@@ -340,67 +396,59 @@ export function StalkerChatDrawer({
         }
       }}
     >
-      <aside className="stalker-drawer" ref={pane} aria-label="Chat history" aria-hidden={!actual} inert={!actual}>
-        <header className="stalker-drawer-header">
-          <strong>Stalker</strong>
-          <button
-            className="stalker-drawer-icon"
-            aria-label="Close chat history"
-            ref={close}
-            onClick={() => {
-              dismiss()
-              requestAnimationFrame(() => menu.current?.focus({ preventScroll: true }))
-            }}
-          >
-            <X size={20} />
-          </button>
-        </header>
-        <div className="stalker-drawer-search">
-          <Search size={17} />
-          <input
-            ref={search}
-            placeholder="Search chats"
-            aria-label="Search chats"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
-          {query && (
-            <button
-              aria-label="Clear search"
-              onClick={() => {
-                setQuery('')
-                search.current?.focus()
-              }}
-            >
-              <X size={16} />
+      <aside className="stalker-drawer" ref={pane} aria-label="Chat history" aria-hidden={!actual} inert={!actual} data-searching={searching}>
+        <div className="stalker-drawer-content">
+          {searching ? (
+            <div className="stalker-drawer-search">
+              <button aria-label="Back from chat search" onClick={stopSearch}><ChevronLeft size={22}/></button>
+              <Search size={18} />
+              <input
+                ref={search}
+                placeholder="Search chats"
+                aria-label="Search chats"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+              />
+              {query && (
+                <button aria-label="Clear search" onClick={() => { setQuery(''); search.current?.focus() }}>
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          ) : (
+            <nav className="stalker-drawer-destinations" aria-label="Menu destinations">
+              <button className="stalker-drawer-destination" data-selected={activeTab === 'chat'} onClick={() => { onSelectTab('chat'); dismiss() }}>
+                <MessageCircle size={25} strokeWidth={2.1} /><span>Chat</span>
+              </button>
+              <button className="stalker-drawer-destination" data-selected={activeTab === 'agent'} onClick={() => { onSelectTab('agent'); dismiss() }}>
+                <MenuFrog size={27}/><span>Agent</span>
+              </button>
+            </nav>
+          )}
+          <div className="stalker-drawer-list">
+            {matched.some(t => t.pinned) && (
+              <>
+                <h3>Pinned</h3>
+                {rows(matched.filter(t => t.pinned))}
+              </>
+            )}
+            <h3>Chats</h3>
+            {rows(matched.filter(t => !t.pinned))}
+            {!matched.length && <p className="stalker-drawer-empty">{query ? 'No matching chats' : 'No chats yet'}</p>}
+          </div>
+          <footer className="stalker-drawer-footer">
+            <button className="stalker-drawer-new" onClick={() => { onNew(); dismiss() }} aria-label="New chat">
+              <SquarePen size={21} strokeWidth={2.3}/><span>New</span>
             </button>
-          )}
+            <div className="stalker-drawer-footer-tools">
+              <button className="stalker-drawer-icon" aria-label="Search chats" onClick={startSearch}><Search size={23}/></button>
+              <button className="stalker-drawer-close" aria-label="Close chat history" ref={close} onClick={e => {
+                dismiss()
+                if (e.detail === 0) requestAnimationFrame(() => menu.current?.focus({ preventScroll: true }))
+              }}><MenuFrog size={20}/></button>
+            </div>
+          </footer>
         </div>
-        <div className="stalker-drawer-list">
-          {matched.some(t => t.pinned) && (
-            <>
-              <h3>
-                <Pin size={12} /> Pinned
-              </h3>
-              {rows(matched.filter(t => t.pinned))}
-            </>
-          )}
-          <h3>Recents</h3>
-          {rows(matched.filter(t => !t.pinned))}
-          {!matched.length && <p className="stalker-drawer-empty">{query ? 'No matching chats' : 'No chats yet'}</p>}
-        </div>
-        <footer>
-          <button
-            className="stalker-drawer-new"
-            onClick={() => {
-              onNew()
-              dismiss()
-            }}
-            aria-label="New chat"
-          >
-            <SquarePen size={20} />
-          </button>
-        </footer>
       </aside>
       <div className="stalker-drawer-stage" inert={actual}>
         {enabled && (
@@ -419,7 +467,7 @@ export function StalkerChatDrawer({
             >
               <Menu size={21} />
             </button>
-            <span>Chat</span>
+            <span>{activeTab === 'agent' ? 'Agent' : 'Chat'}</span>
           </header>
         )}
         {children}

@@ -1,3 +1,5 @@
+> **Stalker fork:** [Product specification, UI references, and implementation plan](docs/stalker/README.md). Upstream Hermes documentation is preserved below.
+
 <p align="center">
   <img src="assets/banner.png" alt="Hermes Agent" width="100%">
 </p>

@@ -1,3 +1,5 @@
+export type StalkerTab = "agent" | "chat";
+
 export interface StalkerAttachment {
   id: string;
   name: string;

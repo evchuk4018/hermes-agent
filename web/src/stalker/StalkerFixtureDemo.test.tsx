@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { StalkerComposerPreview } from "./StalkerComposerPreview";
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function render() {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root.render(<StalkerComposerPreview />));
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await act(async () => root?.unmount());
+  container?.remove();
+});
+
+function isHiddenControl(el: Element): boolean {
+  return el.closest('[inert], [aria-hidden="true"]') !== null;
+}
+
+function panel(tab: "agent" | "chat"): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-stalker-panel="true"][data-tab="${tab}"]`,
+  );
+  if (!el) throw new Error(`panel not found: ${tab}`);
+  return el;
+}
+
+function textarea(): HTMLTextAreaElement {
+  const el = Array.from(
+    container.querySelectorAll<HTMLTextAreaElement>(
+      'textarea[aria-label="Message"]',
+    ),
+  ).find((candidate) => !isHiddenControl(candidate));
+  if (!el) throw new Error("textarea not found");
+  return el;
+}
+
+function button(label: string): HTMLButtonElement {
+  const el = Array.from(
+    container.querySelectorAll<HTMLButtonElement>(
+      `button[aria-label="${label}"]`,
+    ),
+  ).find((candidate) => !isHiddenControl(candidate));
+  if (!el) throw new Error(`button not found: ${label}`);
+  return el;
+}
+
+async function click(element: HTMLElement) {
+  await act(async () => element.click());
+}
+
+async function typeInto(element: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set;
+  await act(async () => {
+    setter?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+function panelMessages(tab: "agent" | "chat"): HTMLElement[] {
+  return Array.from(
+    panel(tab).querySelectorAll<HTMLElement>(".stalker-message"),
+  );
+}
+
+function lastAssistant(tab: "agent" | "chat"): HTMLElement {
+  const messages = Array.from(
+    panel(tab).querySelectorAll<HTMLElement>(
+      '.stalker-message[data-role="assistant"]',
+    ),
+  );
+  const last = messages[messages.length - 1];
+  if (!last) throw new Error(`assistant message not found: ${tab}`);
+  return last;
+}
+
+function messageText(message: HTMLElement): string {
+  return message.querySelector(".stalker-message-text")?.textContent ?? "";
+}
+
+describe("Stalker fixture rich demo", () => {
+  it("shows local progress, two demo source chips, and a source list", async () => {
+    vi.useFakeTimers();
+    await render();
+
+    await act(async () => textarea().focus());
+    await typeInto(textarea(), "Please search for workshop tips");
+    await click(button("Send message"));
+
+    let assistant = lastAssistant("agent");
+    expect(assistant.dataset.messageStatus).toBe("generating");
+    expect(
+      assistant.querySelector('[data-progress-stage="searching"]'),
+    ).not.toBeNull();
+    expect(assistant.textContent).toContain("Searching demo sources");
+
+    await advance(600);
+    assistant = lastAssistant("agent");
+    expect(
+      assistant.querySelector('[data-progress-stage="reading"]'),
+    ).not.toBeNull();
+
+    await advance(600);
+    assistant = lastAssistant("agent");
+    expect(
+      assistant.querySelector('[data-progress-stage="ready"]'),
+    ).not.toBeNull();
+    expect(assistant.querySelectorAll(".stalker-source-chip")).toHaveLength(2);
+    expect(assistant.textContent).toContain("Demo sources");
+    expect(assistant.textContent).toContain("https://example.com");
+    expect(assistant.textContent).toContain(
+      "https://www.iana.org/help/example-domains",
+    );
+
+    const details = assistant.querySelector<HTMLDetailsElement>(
+      "details.stalker-source-details",
+    );
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
+    await act(async () => details?.querySelector("summary")?.click());
+    expect(details?.open).toBe(true);
+
+    await advance(1300);
+    assistant = lastAssistant("agent");
+    expect(assistant.dataset.messageStatus).toBe("completed");
+    expect(assistant.textContent).toContain("S1");
+    expect(assistant.textContent).toContain("S2");
+    expect(
+      assistant.querySelector('button[aria-label="Copy reply"]'),
+    ).not.toBeNull();
+  });
+
+  it("streams rich markdown over ~2.4s and shows attachment chips per message", async () => {
+    vi.useFakeTimers();
+    await render();
+
+    const fileInput = panel("agent").querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    if (!fileInput) throw new Error("file input not found");
+    const file = new File(["demo"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      value: [file],
+    });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    await act(async () => textarea().focus());
+    await typeInto(textarea(), "Show markdown code table math");
+    await click(button("Send message"));
+
+    const sent = panelMessages("agent");
+    const userMessage = sent[sent.length - 2];
+    expect(
+      userMessage?.querySelector(".stalker-message-attachment-name")
+        ?.textContent,
+    ).toBe("notes.txt");
+    expect(
+      userMessage?.querySelector(".stalker-message-attachment-meta")
+        ?.textContent,
+    ).toContain("text/plain");
+
+    await advance(200);
+    let assistant = lastAssistant("agent");
+    expect(assistant.dataset.messageStatus).toBe("generating");
+    expect(messageText(assistant).length).toBeGreaterThan(0);
+
+    await advance(1000);
+    expect(lastAssistant("agent").dataset.messageStatus).toBe("generating");
+
+    await advance(1175);
+    const beforeComplete = lastAssistant("agent");
+    expect(beforeComplete.dataset.messageStatus).toBe("generating");
+    const beforeCompleteText = messageText(beforeComplete);
+    expect(beforeCompleteText.length).toBeGreaterThan(0);
+
+    await advance(25);
+    assistant = lastAssistant("agent");
+    expect(assistant.dataset.messageStatus).toBe("completed");
+    expect(messageText(assistant)).toBe(beforeCompleteText);
+    expect(assistant.querySelector("h2")?.textContent).toBe("Markdown demo");
+    expect(assistant.querySelector(".stalker-table-scroll table")).not.toBeNull();
+    expect(assistant.querySelector(".stalker-code-copy")).not.toBeNull();
+    expect(assistant.querySelector(".katex")).not.toBeNull();
+    expect(
+      assistant
+        .querySelector('a[href="https://example.com"]')
+        ?.getAttribute("rel"),
+    ).toBe("noopener noreferrer");
+  });
+
+  it("shows the jump-to-latest button only when away and scrolls smoothly on click", async () => {
+    await render();
+    const scroll = panel("agent").querySelector<HTMLElement>(
+      '[data-testid="stalker-scroll-agent"]',
+    );
+    if (!scroll) throw new Error("agent scroll not found");
+    Object.defineProperty(scroll, "scrollHeight", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(scroll, "clientHeight", {
+      configurable: true,
+      value: 400,
+    });
+    scroll.scrollTop = 200;
+    await act(async () => {
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    const jump = panel("agent").querySelector<HTMLButtonElement>(
+      'button[aria-label="Jump to latest"]',
+    );
+    expect(jump).not.toBeNull();
+
+    vi.useFakeTimers();
+    await click(jump as HTMLButtonElement);
+    await advance(400);
+    expect(scroll.scrollTop).toBe(600);
+    vi.useRealTimers();
+    expect(
+      panel("agent").querySelector('button[aria-label="Jump to latest"]'),
+    ).toBeNull();
+
+    scroll.scrollTop = 580;
+    await act(async () => {
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    expect(
+      panel("agent").querySelector('button[aria-label="Jump to latest"]'),
+    ).toBeNull();
+  });
+});

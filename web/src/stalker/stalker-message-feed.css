@@ -1,0 +1,665 @@
+.stalker-message-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-top: 18px;
+  padding: 0 0 8px;
+  color: #f5f5f5;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.stalker-message {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.stalker-message--user {
+  align-items: flex-end;
+}
+
+.stalker-message--assistant {
+  align-items: flex-start;
+}
+
+.stalker-message-bubble {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.stalker-message-text {
+  display: block;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.stalker-message--user .stalker-message-bubble {
+  max-width: 82%;
+}
+
+.stalker-message--user .stalker-message-text {
+  padding: 10px 14px;
+  border-radius: 20px 20px 6px 20px;
+  background: #ff1493;
+  color: #111111;
+}
+
+.stalker-message--assistant .stalker-message-bubble {
+  width: 100%;
+  max-width: 100%;
+}
+
+.stalker-message--assistant .stalker-message-text {
+  padding: 0;
+  background: transparent;
+  color: #f5f5f5;
+}
+
+.stalker-message--assistant .stalker-richtext {
+  width: 100%;
+  white-space: normal;
+}
+
+.stalker-richtext > :first-child {
+  margin-top: 0;
+}
+
+.stalker-richtext > :last-child {
+  margin-bottom: 0;
+}
+
+.stalker-richtext p {
+  margin: 0 0 10px;
+}
+
+.stalker-richtext h1,
+.stalker-richtext h2,
+.stalker-richtext h3,
+.stalker-richtext h4,
+.stalker-richtext h5,
+.stalker-richtext h6 {
+  margin: 16px 0 8px;
+  color: #fafafa;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.stalker-richtext h1 {
+  font-size: 1.35rem;
+}
+
+.stalker-richtext h2 {
+  font-size: 1.2rem;
+}
+
+.stalker-richtext h3 {
+  font-size: 1.05rem;
+}
+
+.stalker-richtext h4,
+.stalker-richtext h5,
+.stalker-richtext h6 {
+  font-size: 0.95rem;
+}
+
+.stalker-richtext ul,
+.stalker-richtext ol {
+  margin: 0 0 10px;
+  padding-left: 1.35em;
+}
+
+.stalker-richtext li {
+  margin: 3px 0;
+  padding-left: 2px;
+}
+
+.stalker-richtext li > p {
+  margin: 0;
+}
+
+.stalker-richtext strong {
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.stalker-richtext a {
+  color: #ff7fbd;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 127, 189, 0.5);
+  text-underline-offset: 2px;
+}
+
+.stalker-richtext a:hover {
+  color: #ffa5d0;
+}
+
+.stalker-richtext :not(pre) > code {
+  padding: 1px 5px;
+  border: 1px solid #262626;
+  border-radius: 6px;
+  background: #141414;
+  color: #e8e8e8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 0.9em;
+}
+
+.stalker-richtext blockquote {
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid #2f2f2f;
+  color: #bdbdbd;
+}
+
+.stalker-richtext hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid #242424;
+}
+
+.stalker-code-block {
+  position: relative;
+  margin: 10px 0 12px;
+  border: 1px solid #262626;
+  border-radius: 12px;
+  background: #101010;
+  overflow: hidden;
+}
+
+.stalker-code-block pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  background: transparent;
+  color: #e8e8e8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  scrollbar-width: thin;
+  scrollbar-color: #333333 transparent;
+}
+
+.stalker-code-block pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+}
+
+.stalker-code-copy {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid #2f2f2f;
+  border-radius: 7px;
+  background: #1b1b1b;
+  color: #c9c9c9;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.stalker-code-copy:hover {
+  background: #242424;
+  color: #f0f0f0;
+}
+
+.stalker-table-scroll {
+  max-width: 100%;
+  margin: 10px 0 12px;
+  overflow-x: auto;
+  border: 1px solid #262626;
+  border-radius: 10px;
+  background: #0d0d0d;
+  -webkit-overflow-scrolling: touch;
+}
+
+.stalker-table-scroll table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.stalker-table-scroll th,
+.stalker-table-scroll td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #202020;
+  text-align: left;
+  vertical-align: top;
+}
+
+.stalker-table-scroll th {
+  background: #141414;
+  color: #f0f0f0;
+  font-weight: 600;
+}
+
+.stalker-table-scroll tr:last-child td {
+  border-bottom: 0;
+}
+
+.stalker-richtext .katex-display {
+  margin: 10px 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.stalker-richtext .katex {
+  font-size: 1em;
+}
+
+.stalker-richtext-image-alt {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px dashed #333333;
+  border-radius: 7px;
+  color: #bdbdbd;
+  font-size: 0.9em;
+}
+
+.stalker-richtext-link-blocked {
+  color: #bdbdbd;
+}
+
+.stalker-message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stalker-message-attachment {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border: 1px solid #2a2a2a;
+  border-radius: 999px;
+  background: #141414;
+  color: #d8d8d8;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stalker-message-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stalker-message-attachment-meta {
+  color: #7f7f7f;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.stalker-message-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9a9a9a;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stalker-message-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ff1493;
+  animation: stalker-message-progress-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes stalker-message-progress-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.stalker-message-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin: 0 0 4px;
+}
+
+.stalker-message-loading-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #9a9a9a;
+  opacity: 0.4;
+  animation: stalker-message-loading-pulse 1.2s ease-in-out infinite;
+}
+
+.stalker-message-loading-dot:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.stalker-message-loading-dot:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+@keyframes stalker-message-loading-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateY(-1px);
+  }
+}
+
+.stalker-source-details {
+  width: fit-content;
+  max-width: 100%;
+  color: #bdbdbd;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stalker-source-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 9px 0 8px;
+  border: 1px solid #2b2b2b;
+  border-radius: 999px;
+  background: #181818;
+  color: #c9c9c9;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.stalker-source-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.stalker-source-details summary::marker {
+  content: "";
+}
+
+.stalker-source-details summary:hover {
+  border-color: #3a3a3a;
+  background: #202020;
+}
+
+.stalker-source-details summary:focus-visible {
+  outline: 2px solid #ff1493;
+  outline-offset: 2px;
+}
+
+.stalker-source-pill-icon,
+.stalker-source-chevron {
+  flex: 0 0 auto;
+  color: #9f9f9f;
+}
+
+.stalker-source-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stalker-source-chevron {
+  transition: transform 160ms ease;
+}
+
+.stalker-source-details[open] .stalker-source-chevron {
+  transform: rotate(90deg);
+}
+
+.stalker-source-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #242424;
+  border-radius: 12px;
+  background: #0d0d0d;
+}
+
+.stalker-source-header {
+  color: #8f8f8f;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+}
+
+.stalker-source-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stalker-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 9px 4px 6px;
+  border: 1px solid #2d2d2d;
+  border-radius: 999px;
+  background: #141414;
+  color: #dcdcdc;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.stalker-source-id {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #242024;
+  color: #ff8cc4;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.stalker-source-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stalker-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stalker-source-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stalker-source-item-title {
+  color: #ededed;
+  font-weight: 600;
+}
+
+.stalker-source-description {
+  color: #a3a3a3;
+}
+
+.stalker-source-url {
+  overflow-wrap: anywhere;
+  color: #7fb7d9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", monospace;
+  font-size: 11px;
+}
+
+a.stalker-source-url {
+  text-decoration: underline;
+  text-decoration-color: rgba(127, 183, 217, 0.4);
+  text-underline-offset: 2px;
+}
+
+a.stalker-source-url:hover {
+  color: #a8d4f0;
+}
+
+.stalker-message-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stalker-message-state {
+  color: #8a8a8a;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+}
+
+.stalker-message-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #8f8f8f;
+  cursor: pointer;
+}
+
+.stalker-message-copy:hover {
+  background: transparent;
+  color: #cfcfcf;
+}
+
+.stalker-message-copy:focus-visible,
+.stalker-code-copy:focus-visible {
+  outline: 2px solid #ff1493;
+  outline-offset: 2px;
+}
+
+.stalker-message[data-message-status="error"] .stalker-message-text,
+.stalker-message[data-message-status="stopped"] .stalker-message-text {
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stalker-message-progress-dot,
+  .stalker-message-loading-dot {
+    animation: none;
+  }
+
+  .stalker-source-chevron {
+    transition: none;
+  }
+}
+
+.stalker-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+  color: #a3a3a3;
+  font-size: 12px;
+  border-bottom: 1px solid #202020;
+  background: #151515;
+}
+
+.stalker-source-list {
+  gap: 0;
+}
+.stalker-source-item.stalker-source-chip {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.stalker-source-item + .stalker-source-item {
+  border-top: 1px solid #252525;
+}
+.stalker-source-item-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stalker-source-item .stalker-source-id {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+}
+.stalker-source-item-title {
+  color: #f0f0f0;
+  text-decoration: none;
+}
+.stalker-source-item-title .stalker-source-url {
+  display: block;
+  font-weight: 400;
+  font-family: inherit;
+  color: #a8a8a8;
+}
+.stalker-source-item-title:hover .stalker-source-url {
+  color: #ff7fbd;
+}

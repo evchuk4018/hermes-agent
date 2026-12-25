@@ -57,6 +57,25 @@ body {
   z-index: 0;
 }
 
+.stalker-panel-scroll-region {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stalker-panel-content {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
 .stalker-panel-scroll {
   flex: 1 1 auto;
   box-sizing: border-box;
@@ -65,6 +84,7 @@ body {
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: #333333 transparent;
@@ -83,6 +103,31 @@ body {
   margin: 0;
 }
 
+.stalker-fixture-note {
+  color: #7f7f7f;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.stalker-fixture-details {
+  color: #8f8f8f;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.stalker-fixture-details summary {
+  width: fit-content;
+  color: #9a9a9a;
+  cursor: pointer;
+  user-select: none;
+}
+
+.stalker-fixture-details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .stalker-fixture-status strong {
   color: #e5e5e5;
   font-weight: 600;
@@ -99,29 +144,67 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #d4d4d4;
+  color: #bdbdbd;
 }
 
 .stalker-fixture-toggle input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   accent-color: #e8a0bc;
 }
 
-.stalker-fixture-placeholder {
-  display: flex;
-  flex-direction: column;
-  gap: 110px;
-  margin-top: 22px;
+.stalker-jump-to-latest {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #2b2b2b;
+  border-radius: 999px;
+  background: rgba(24, 24, 24, 0.94);
+  color: #d4d4d4;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
 }
 
-.stalker-fixture-marker {
-  margin: 0;
-  color: #5e5e5e;
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.08em;
+.stalker-jump-to-latest:hover {
+  background: #242424;
+  color: #ffffff;
+}
+
+.stalker-jump-to-latest:active {
+  transform: translateX(-50%) scale(0.94);
+}
+
+.stalker-jump-to-latest:focus-visible {
+  outline: 2px solid #ff1493;
+  outline-offset: 2px;
+}
+
+@keyframes stalker-user-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stalker-preview .stalker-message--user .stalker-message-bubble {
+  animation: stalker-user-bubble-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .stalker-preview .stalker-composer {
@@ -135,7 +218,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stalker-preview .stalker-composer {
+  .stalker-preview .stalker-composer,
+  .stalker-jump-to-latest {
     transition: none;
+  }
+
+  .stalker-preview .stalker-message--user .stalker-message-bubble {
+    animation: none;
   }
 }

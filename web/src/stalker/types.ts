@@ -17,6 +17,29 @@ export type StalkerComposerStatus = "idle" | "sending" | "generating" | "error";
 
 export type StalkerVoiceState = "idle" | "listening";
 
+export type StalkerMessageRole = "user" | "assistant";
+
+export type StalkerMessageStatus = "generating" | "completed" | "error" | "stopped";
+
+export type StalkerProgressStage = "searching" | "reading" | "ready";
+
+export interface StalkerSource {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+}
+
+export interface StalkerMessage {
+  id: string;
+  role: StalkerMessageRole;
+  content: string;
+  status: StalkerMessageStatus;
+  sources?: StalkerSource[];
+  attachments?: StalkerAttachment[];
+  progress?: StalkerProgressStage;
+}
+
 export interface StalkerSendPayload {
   text: string;
   attachments: StalkerAttachment[];

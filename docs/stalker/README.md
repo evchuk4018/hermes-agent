@@ -39,7 +39,7 @@ Activity/tasks, settings, memory and provider configuration are screens, sheets 
 
 ## 3. Reference-driven UI
 
-Mobile is primary: iPhone now and Android later. Default dark theme, nearly black background, soft charcoal surfaces, restrained typography, crisp iconography and compact controls; user message bubble and active send/accent color are a **pinkish shade**, not the reference green. Theme/accent editable in settings. Keep contrast, touch targets (at least 44 CSS px where practical), readable text and focus accessibility. Owner clarified the default must be neon pink (provisional #ff1493); exact final hue and light theme remain review decisions. No gratuitous extra dashboards, cards or inputs.
+Mobile is primary: iPhone now and Android later. Default dark theme, nearly black background, soft charcoal surfaces, restrained typography, crisp iconography and compact controls; user message bubble and active send/accent color are a **pinkish shade**, not the reference green. Theme/accent editable in settings. Keep contrast, touch targets (at least 44 CSS px where practical), readable text and focus accessibility. Owner replaced the earlier provisional neon pink with the exact flat swatch from the Dec 25 screenshot: **#E978A9** (RGB 233,120,169) for all interface pink accents. Keep the frog green (**#ABCF11** sampled from the earlier green reference), independently of the accent. Light theme remains a review decision. No gratuitous extra dashboards, cards or inputs.
 
 ### Verified reference: standard chat composer, 15.45-second mobile recording
 

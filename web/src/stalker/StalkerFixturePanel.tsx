@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StalkerComposer } from "./StalkerComposer";
 import { StalkerMessageFeed } from "./StalkerMessageFeed";
+import type { HistoryThread } from "./chat-history";
 import type {
   StalkerAttachment,
   StalkerComposerStatus,
@@ -100,7 +101,7 @@ const CHAT_SEED: SeedMessage[] = [
   },
 ];
 
-function createSeedMessages(tab: StalkerTab): StalkerMessage[] {
+export function createSeedMessages(tab: StalkerTab): StalkerMessage[] {
   const threadId = `fixture-${tab}`;
   const seeds = tab === "agent" ? AGENT_SEED : CHAT_SEED;
   return seeds.map((seed, index) => ({
@@ -222,21 +223,25 @@ export interface StalkerFixturePanelProps {
   tab: StalkerTab;
   active: boolean;
   onFocusChange: (tab: StalkerTab, focused: boolean) => void;
+  thread?: HistoryThread;
+  selectedChat?: boolean;
+  onSnapshot?: (id: string, snapshot: Pick<HistoryThread, "messages" | "draft" | "attachments" | "modelId" | "scrollTop">) => void;
 }
 
-export function StalkerFixturePanel({
+export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   tab,
   active,
   onFocusChange,
+  thread, selectedChat, onSnapshot,
 }: StalkerFixturePanelProps) {
-  const threadId = `fixture-${tab}`;
+  const threadId = thread?.id ?? `fixture-${tab}`;
   const [messages, setMessages] = useState<StalkerMessage[]>(() =>
-    createSeedMessages(tab),
+    thread?.messages ?? createSeedMessages(tab),
   );
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(thread?.draft ?? "");
   const [focused, setFocused] = useState(false);
-  const [attachments, setAttachments] = useState<StalkerAttachment[]>([]);
-  const [modelId, setModelId] = useState(FIXTURE_MODELS[0].id);
+  const [attachments, setAttachments] = useState<StalkerAttachment[]>(thread?.attachments ?? []);
+  const [modelId, setModelId] = useState(thread?.modelId ?? FIXTURE_MODELS[0].id);
   const [voiceState, setVoiceState] = useState<StalkerVoiceState>("idle");
   const [status, setStatus] = useState<StalkerComposerStatus>("idle");
   const [errorMessage, setErrorMessage] = useState("");
@@ -246,7 +251,7 @@ export function StalkerFixturePanel({
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const nearBottomRef = useRef(true);
+  const nearBottomRef = useRef(thread?.scrollTop == null);
   const jumpFrameRef = useRef<number | null>(null);
   const jumpingRef = useRef(false);
   const followFrameRef = useRef<number | null>(null);
@@ -261,8 +266,27 @@ export function StalkerFixturePanel({
   const progressTimersRef = useRef<number[]>([]);
   const runIdRef = useRef(0);
   const activeTurnRef = useRef<ActiveTurn | null>(null);
-  const nextMessageSeqRef = useRef(messages.length);
+  const nextMessageSeqRef = useRef(Math.max(messages.length,...messages.map(m=>Number(m.id.match(/-msg-(\d+)$/)?.[1]??0))));
   const nextAttachmentIdRef = useRef(1);
+  const snapshotRef=useRef({messages, draft:value,attachments,modelId,scrollTop:thread?.scrollTop??null});
+  const publishSnapshot=()=>{
+    if(!onSnapshot)return;
+    onSnapshot(threadId,snapshotRef.current);
+  };
+  useEffect(()=>{
+    snapshotRef.current={...snapshotRef.current,messages,draft:value,attachments,modelId};
+    publishSnapshot();
+  },[messages,value,attachments,modelId]);
+  useLayoutEffect(()=>{
+    if(thread?.scrollTop!=null&&scrollRef.current){
+      scrollRef.current.scrollTop=thread.scrollTop;
+      didInitialAnchor.current=true;
+      const el=scrollRef.current;
+      nearBottomRef.current=el.scrollHeight-el.clientHeight-el.scrollTop<64;
+      setAwayFromLatest(!nearBottomRef.current);
+    }
+  },[]);
+
 
   const clearTimers = () => {
     if (arrivalTimerRef.current !== null) {
@@ -611,7 +635,7 @@ export function StalkerFixturePanel({
 
   const handleAttach = (files: File[]) => {
     const added: StalkerAttachment[] = files.map((file) => ({
-      id: `fixture-attachment-${nextAttachmentIdRef.current++}`,
+      id: `${threadId}-attachment-${Date.now()}-${nextAttachmentIdRef.current++}`,
       name: file.name || "fixture-file",
       sizeBytes: file.size,
       kind: file.type || "application/octet-stream",
@@ -642,6 +666,8 @@ export function StalkerFixturePanel({
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element || jumpingRef.current) return;
+    snapshotRef.current={...snapshotRef.current,scrollTop:element.scrollTop};
+    publishSnapshot();
     if (lastFollowPosition.current !== null) {
       if (Math.abs(element.scrollTop - lastFollowPosition.current) <= 2) return;
       stopFollowing();
@@ -708,7 +734,7 @@ export function StalkerFixturePanel({
 
   return (
     <div
-      id={`stalker-panel-${tab}`}
+      id={tab === "agent" || selectedChat ? `stalker-panel-${tab}` : `stalker-panel-${threadId}`}
       className="stalker-panel"
       role="tabpanel"
       aria-labelledby={`stalker-tab-${tab}`}
@@ -724,7 +750,7 @@ export function StalkerFixturePanel({
         <div
           ref={scrollRef}
           className="stalker-panel-scroll"
-          data-testid={`stalker-scroll-${tab}`}
+          data-testid={tab === "agent" || selectedChat ? `stalker-scroll-${tab}` : `stalker-scroll-${threadId}`}
           onScroll={handleScroll}
           onTouchMove={handleReaderGesture}
           onWheel={handleReaderGesture}
@@ -818,4 +844,4 @@ export function StalkerFixturePanel({
       />
     </div>
   );
-}
+});

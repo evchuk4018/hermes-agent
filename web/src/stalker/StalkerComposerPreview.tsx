@@ -1,206 +1,86 @@
 import { useEffect, useRef, useState } from "react";
-import { StalkerComposer } from "./StalkerComposer";
+import { StalkerBottomNav } from "./StalkerBottomNav";
+import { StalkerFixturePanel } from "./StalkerFixturePanel";
 import { useStalkerKeyboardInset } from "./use-keyboard-inset";
-import type {
-  StalkerAttachment,
-  StalkerComposerStatus,
-  StalkerModelOption,
-  StalkerSendPayload,
-  StalkerVoiceState,
-} from "./types";
+import type { StalkerTab } from "./types";
 import "./stalker-preview.css";
 
-const FIXTURE_MODELS: StalkerModelOption[] = [
-  { id: "fixture-flash", provider: "Fixture", label: "Demo Flash" },
-  { id: "fixture-think", provider: "Fixture", label: "Demo Think" },
-];
+const TABS: StalkerTab[] = ["agent", "chat"];
+
+function readTabFromLocation(): StalkerTab {
+  if (typeof window === "undefined") return "agent";
+  return window.location.hash.toLowerCase() === "#chat" ? "chat" : "agent";
+}
 
 export function StalkerComposerPreview() {
-  const [value, setValue] = useState("");
-  const [focused, setFocused] = useState(false);
-  const [attachments, setAttachments] = useState<StalkerAttachment[]>([]);
-  const [modelId, setModelId] = useState(FIXTURE_MODELS[0].id);
-  const [voiceState, setVoiceState] = useState<StalkerVoiceState>("idle");
-  const [status, setStatus] = useState<StalkerComposerStatus>("idle");
-  const [errorMessage, setErrorMessage] = useState("");
-  const [failNext, setFailNext] = useState(false);
-  const [lastSend, setLastSend] = useState<StalkerSendPayload | null>(null);
-  const [notice, setNotice] = useState("Idle · fixture only");
-  const timerRef = useRef<number | null>(null);
-  const nextAttachmentIdRef = useRef(1);
-  const keyboardInset = useStalkerKeyboardInset();
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    },
-    [],
+  const [activeTab, setActiveTab] = useState<StalkerTab>(() =>
+    readTabFromLocation(),
   );
+  const [focusedTab, setFocusedTab] = useState<StalkerTab | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const keyboardInset = useStalkerKeyboardInset();
+  const navSuppressed = focusedTab !== null || keyboardInset > 0;
 
-  const scheduleMockOutcome = (shouldFail: boolean) => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(
-      () => {
-        timerRef.current = null;
-        if (shouldFail) {
-          setStatus("error");
-          setErrorMessage(
-            "Demo failure: the fixture reply could not be generated.",
-          );
-          setNotice("Mock send failed — Retry or Restore draft.");
-        } else {
-          setStatus("idle");
-          setNotice("Mock reply completed — composer settled idle.");
-        }
-      },
-      shouldFail ? 650 : 950,
-    );
-  };
+  useEffect(() => {
+    const syncFromLocation = () => setActiveTab(readTabFromLocation());
+    window.addEventListener("popstate", syncFromLocation);
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("hashchange", syncFromLocation);
+    };
+  }, []);
 
-  const handleSend = (payload: StalkerSendPayload) => {
+  useEffect(() => {
+    setFocusedTab(null);
     const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLElement) activeElement.blur();
-    setFocused(false);
-    const shouldFail = failNext;
-    if (shouldFail) setFailNext(false);
-    setLastSend(payload);
-    setValue("");
-    setAttachments([]);
-    setVoiceState("idle");
-    setErrorMessage("");
-    setStatus("generating");
-    setNotice("Mock reply started (local timer, no model call).");
-    scheduleMockOutcome(shouldFail);
-  };
-
-  const handleStop = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+    if (
+      activeElement instanceof HTMLElement &&
+      shellRef.current?.contains(activeElement)
+    ) {
+      const panel = activeElement.closest<HTMLElement>("[data-stalker-panel]");
+      if (panel && panel.dataset.tab !== activeTab) activeElement.blur();
     }
-    setStatus("idle");
-    setNotice("Stopped mock reply (demo).");
-  };
+  }, [activeTab]);
 
-  const handleRetry = () => {
-    const shouldFail = failNext;
-    if (shouldFail) setFailNext(false);
-    setErrorMessage("");
-    setStatus("generating");
-    setNotice("Retrying mock send (demo).");
-    scheduleMockOutcome(shouldFail);
-  };
-
-  const handleRestoreDraft = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
+  const handleSelectTab = (tab: StalkerTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    const hash = `#${tab}`;
+    if (window.location.hash !== hash) {
+      window.history.pushState({ stalkerTab: tab }, "", hash);
     }
-    if (lastSend) {
-      setValue(lastSend.text);
-      setAttachments(lastSend.attachments);
-    }
-    setErrorMessage("");
-    setStatus("idle");
-    setNotice("Draft restored from last failed send (demo).");
   };
 
-  const handleAttach = (files: File[]) => {
-    const added: StalkerAttachment[] = files.map((file) => ({
-      id: `fixture-attachment-${nextAttachmentIdRef.current++}`,
-      name: file.name || "fixture-file",
-      sizeBytes: file.size,
-      kind: file.type || "application/octet-stream",
-    }));
-    setAttachments((previous) => [...previous, ...added]);
-    setNotice(
-      `Added ${added.length} fixture attachment${added.length === 1 ? "" : "s"} (no upload).`,
-    );
+  const handleFocusChange = (tab: StalkerTab, focused: boolean) => {
+    setFocusedTab((current) => {
+      if (focused) return tab;
+      return current === tab ? null : current;
+    });
   };
-
-  const handleRemoveAttachment = (attachmentId: string) => {
-    setAttachments((previous) =>
-      previous.filter((attachment) => attachment.id !== attachmentId),
-    );
-    setNotice("Removed fixture attachment.");
-  };
-
-  const handleVoiceStart = () => {
-    setVoiceState("listening");
-    setNotice("Mock listening started — no speech backend.");
-  };
-
-  const handleVoiceCancel = () => {
-    setVoiceState("idle");
-    setNotice("Mock listening cancelled — draft unchanged.");
-  };
-
-  const navSuppressed = focused || keyboardInset > 0;
 
   return (
     <div
+      ref={shellRef}
       className="stalker-preview"
       data-suppress-nav={navSuppressed ? "true" : "false"}
+      data-active-tab={activeTab}
     >
-      <div className="stalker-preview-demo" role="group" aria-label="Demo state">
-        <p className="stalker-preview-note">
-          Stalker composer fixture · demo only — no backend, model, network, or
-          speech calls.
-        </p>
-        <p className="stalker-preview-status" aria-live="polite">
-          Demo state: <strong>{status}</strong>
-          {focused ? " · focused" : ""}
-          {voiceState === "listening" ? " · listening (mock)" : ""}
-          {attachments.length > 0
-            ? ` · ${attachments.length} fixture attachment${attachments.length === 1 ? "" : "s"}`
-            : ""}
-          {" · "}
-          {notice}
-        </p>
-        <div className="stalker-preview-demo-controls">
-          <label className="stalker-preview-toggle">
-            <input
-              type="checkbox"
-              checked={failNext}
-              onChange={(event) => setFailNext(event.target.checked)}
-            />
-            Fail next send (demo)
-          </label>
-          <span>Fake reply settles after ~1s; Stop cancels.</span>
-        </div>
+      <div className="stalker-preview-panels">
+        {TABS.map((tab) => (
+          <StalkerFixturePanel
+            key={tab}
+            tab={tab}
+            active={tab === activeTab}
+            onFocusChange={handleFocusChange}
+          />
+        ))}
       </div>
 
-      <div className="stalker-preview-spacer" aria-hidden="true" />
-
-      <StalkerComposer
-        value={value}
-        onValueChange={setValue}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        attachments={attachments}
-        onAttach={handleAttach}
-        onRemoveAttachment={handleRemoveAttachment}
-        models={FIXTURE_MODELS}
-        selectedModelId={modelId}
-        onModelSelect={setModelId}
-        voiceState={voiceState}
-        onVoiceStart={handleVoiceStart}
-        onVoiceCancel={handleVoiceCancel}
-        status={status}
-        errorMessage={errorMessage}
-        onSend={handleSend}
-        onStop={handleStop}
-        onRetry={handleRetry}
-        onRestoreDraft={handleRestoreDraft}
-      />
-
-      <div
-        className="stalker-preview-nav-reserved"
-        aria-hidden="true"
-        data-testid="reserved-nav-space"
+      <StalkerBottomNav
+        activeTab={activeTab}
+        onSelect={handleSelectTab}
+        suppressed={navSuppressed}
       />
     </div>
   );

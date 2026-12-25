@@ -52,26 +52,45 @@ async function rerender(ui: ReactNode) {
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   await act(async () => root?.unmount());
   container?.remove();
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search,
+  );
 });
 
+function isHiddenControl(el: Element): boolean {
+  return el.closest('[inert], [aria-hidden="true"]') !== null;
+}
+
 function composer(): HTMLElement {
-  const el = container.querySelector<HTMLElement>(".stalker-composer");
+  const el = Array.from(
+    container.querySelectorAll<HTMLElement>(".stalker-composer"),
+  ).find((candidate) => !isHiddenControl(candidate));
   if (!el) throw new Error("composer not found");
   return el;
 }
 
 function textarea(): HTMLTextAreaElement {
-  const el = container.querySelector<HTMLTextAreaElement>(
-    'textarea[aria-label="Message"]',
-  );
+  const el = Array.from(
+    container.querySelectorAll<HTMLTextAreaElement>(
+      'textarea[aria-label="Message"]',
+    ),
+  ).find((candidate) => !isHiddenControl(candidate));
   if (!el) throw new Error("textarea not found");
   return el;
 }
 
-function isHiddenControl(el: Element): boolean {
-  return el.closest('[inert], [aria-hidden="true"]') !== null;
+function panel(tab: "agent" | "chat"): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-stalker-panel="true"][data-tab="${tab}"]`,
+  );
+  if (!el) throw new Error(`panel not found: ${tab}`);
+  return el;
 }
 
 function button(label: string): HTMLButtonElement {
@@ -514,12 +533,26 @@ describe("StalkerComposerPreview", () => {
     return el;
   }
 
+  function navShell(): HTMLElement {
+    const el = container.querySelector<HTMLElement>(
+      ".stalker-bottom-nav-shell",
+    );
+    if (!el) throw new Error("bottom nav not found");
+    return el;
+  }
+
   it("keeps nav suppressed through send pointerdown and restores it after send", async () => {
     await render(<StalkerComposerPreview />);
+
+    expect(preview().dataset.suppressNav).toBe("false");
+    expect(navShell().dataset.suppressed).toBe("false");
 
     await act(async () => textarea().focus());
     await typeInto(textarea(), "Touch send");
     expect(preview().dataset.suppressNav).toBe("true");
+    expect(navShell().dataset.suppressed).toBe("true");
+    expect(navShell().getAttribute("aria-hidden")).toBe("true");
+    expect(navShell().hasAttribute("inert")).toBe(true);
 
     const down = await pointerDown(button("Send message"));
     expect(down.defaultPrevented).toBe(true);
@@ -529,16 +562,20 @@ describe("StalkerComposerPreview", () => {
     await click(button("Send message"));
     expect(document.activeElement).not.toBe(textarea());
     expect(preview().dataset.suppressNav).toBe("false");
+    expect(navShell().dataset.suppressed).toBe("false");
+    expect(navShell().getAttribute("aria-hidden")).toBeNull();
+    expect(navShell().hasAttribute("inert")).toBe(false);
     expect(container.textContent).toContain("generating");
   });
 
-  it("restores reserved nav space after mock send while generating", async () => {
+  it("restores the bottom nav after mock send while generating", async () => {
     await render(<StalkerComposerPreview />);
 
     expect(preview().dataset.suppressNav).toBe("false");
+    expect(navShell().dataset.suppressed).toBe("false");
     expect(
       container.querySelector('[data-testid="reserved-nav-space"]'),
-    ).not.toBeNull();
+    ).toBeNull();
 
     await act(async () => textarea().focus());
     expect(preview().dataset.suppressNav).toBe("true");
@@ -548,8 +585,191 @@ describe("StalkerComposerPreview", () => {
 
     expect(document.activeElement).not.toBe(textarea());
     expect(preview().dataset.suppressNav).toBe("false");
+    expect(navShell().dataset.suppressed).toBe("false");
     expect(container.textContent).toContain("generating");
     expect(composer().dataset.expanded).toBe("false");
     expect(button("Stop generating")).not.toBeNull();
+  });
+});
+
+describe("Stalker mobile fixture shell", () => {
+  function preview(): HTMLElement {
+    const el = container.querySelector<HTMLElement>(".stalker-preview");
+    if (!el) throw new Error("preview not found");
+    return el;
+  }
+
+  function navShell(): HTMLElement {
+    const el = container.querySelector<HTMLElement>(
+      ".stalker-bottom-nav-shell",
+    );
+    if (!el) throw new Error("bottom nav not found");
+    return el;
+  }
+
+  it("renders exactly two icon-only tabs with Agent selected by default", async () => {
+    await render(<StalkerComposerPreview />);
+
+    const tabs = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    );
+    expect(tabs).toHaveLength(2);
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Agent",
+      "Chat",
+    ]);
+    expect(tabs.every((tab) => tab.textContent === "")).toBe(true);
+
+    expect(button("Agent").getAttribute("aria-selected")).toBe("true");
+    expect(button("Chat").getAttribute("aria-selected")).toBe("false");
+    expect(panel("agent").dataset.active).toBe("true");
+    expect(panel("chat").dataset.active).toBe("false");
+    expect(panel("chat").getAttribute("aria-hidden")).toBe("true");
+    expect(panel("chat").hasAttribute("inert")).toBe(true);
+    expect(navShell().dataset.suppressed).toBe("false");
+  });
+
+  it("restores Chat from a #chat deep link", async () => {
+    window.history.replaceState(null, "", "#chat");
+    await render(<StalkerComposerPreview />);
+
+    expect(button("Chat").getAttribute("aria-selected")).toBe("true");
+    expect(button("Agent").getAttribute("aria-selected")).toBe("false");
+    expect(panel("chat").dataset.active).toBe("true");
+    expect(panel("agent").dataset.active).toBe("false");
+    expect(panel("agent").getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("restores Agent from an explicit #agent deep link", async () => {
+    window.history.replaceState(null, "", "#agent");
+    await render(<StalkerComposerPreview />);
+
+    expect(button("Agent").getAttribute("aria-selected")).toBe("true");
+    expect(panel("agent").dataset.active).toBe("true");
+    expect(panel("chat").dataset.active).toBe("false");
+  });
+
+  it("pushes history on tab changes and restores tabs from popstate and hash changes", async () => {
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    await render(<StalkerComposerPreview />);
+
+    await click(button("Chat"));
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenLastCalledWith(
+      { stalkerTab: "chat" },
+      "",
+      "#chat",
+    );
+    expect(button("Chat").getAttribute("aria-selected")).toBe("true");
+    expect(panel("chat").dataset.active).toBe("true");
+
+    await click(button("Chat"));
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+
+    await click(button("Agent"));
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+    expect(pushSpy).toHaveBeenLastCalledWith(
+      { stalkerTab: "agent" },
+      "",
+      "#agent",
+    );
+    expect(panel("agent").dataset.active).toBe("true");
+
+    window.history.replaceState(null, "", "#chat");
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(panel("chat").dataset.active).toBe("true");
+    expect(button("Chat").getAttribute("aria-selected")).toBe("true");
+
+    window.history.replaceState(null, "", "#agent");
+    await act(async () => {
+      window.dispatchEvent(new Event("hashchange"));
+    });
+    expect(panel("agent").dataset.active).toBe("true");
+    expect(button("Agent").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("preserves independent drafts, models, and scroll across tab switches", async () => {
+    await render(<StalkerComposerPreview />);
+
+    await act(async () => textarea().focus());
+    await typeInto(textarea(), "Agent draft");
+    const agentSelect = panel("agent").querySelector<HTMLSelectElement>(
+      'select[aria-label="Provider and model"]',
+    );
+    if (!agentSelect) throw new Error("agent model select not found");
+    await act(async () => {
+      agentSelect.value = "fixture-think";
+      agentSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const agentScroll = panel("agent").querySelector<HTMLElement>(
+      '[data-testid="stalker-scroll-agent"]',
+    );
+    if (!agentScroll) throw new Error("agent scroll not found");
+    agentScroll.scrollTop = 180;
+    await act(async () => textarea().blur());
+
+    await click(button("Chat"));
+    expect(panel("chat").dataset.active).toBe("true");
+    expect(textarea().value).toBe("");
+    await act(async () => textarea().focus());
+    await typeInto(textarea(), "Chat draft");
+    await act(async () => textarea().blur());
+
+    await click(button("Agent"));
+    expect(textarea().value).toBe("Agent draft");
+    expect(
+      panel("agent").querySelector<HTMLSelectElement>(
+        'select[aria-label="Provider and model"]',
+      )?.value,
+    ).toBe("fixture-think");
+    expect(agentScroll.scrollTop).toBe(180);
+
+    await click(button("Chat"));
+    expect(textarea().value).toBe("Chat draft");
+    expect(
+      panel("chat").querySelector<HTMLSelectElement>(
+        'select[aria-label="Provider and model"]',
+      )?.value,
+    ).toBe("fixture-flash");
+  });
+
+  it("keeps per-tab generation running and preserves the other tab draft while hidden", async () => {
+    vi.useFakeTimers();
+    try {
+      await render(<StalkerComposerPreview />);
+
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Agent run");
+      await click(button("Send message"));
+      expect(panel("agent").dataset.status).toBe("generating");
+      expect(panel("chat").dataset.status).toBe("idle");
+      expect(preview().dataset.suppressNav).toBe("false");
+      expect(navShell().dataset.suppressed).toBe("false");
+
+      await click(button("Chat"));
+      expect(panel("chat").dataset.active).toBe("true");
+      expect(panel("agent").dataset.status).toBe("generating");
+
+      await act(async () => textarea().focus());
+      await typeInto(textarea(), "Chat draft");
+      await act(async () => textarea().blur());
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(panel("agent").dataset.status).toBe("idle");
+
+      await click(button("Agent"));
+      expect(panel("agent").dataset.status).toBe("idle");
+      expect(panel("agent").textContent).toContain("Mock reply completed");
+      expect(textarea().value).toBe("");
+
+      await click(button("Chat"));
+      expect(textarea().value).toBe("Chat draft");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

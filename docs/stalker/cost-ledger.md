@@ -14,3 +14,13 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | | **Issue #2 provisional cumulative** | | **~0.16*** |
 
 *Original pass subtotal predates explicit per-session reporting and is approximated from rounded account-balance movement during the earlier work. Workspace session records are no longer available; the difference may include an earlier test or other activity. Do not present it as exact issue-specific metering. The five revision estimates are exact to the precision reported by OpenCode's session ledger. Issue #2 was owner-approved, merged in PR #9 and closed at about $0.16. Issue #3 has been authorized; subsequent passes will be recorded separately. Final project cost will be calculated from this ledger plus any subsequent approved provider/hosting costs; do not count this table's subtotal rows again.
+
+## Issue #3 — two-tab navigation
+
+| Issue | Pass | Result | Estimated USD |
+| --- | --- | --- | ---: |
+| #3 | Initial implementation | Independent fixture tabs, animated bottom nav, 24 tests | 0.031428636 |
+| #3 | Review polish | Minimal scroll markers, stable thread IDs, roving keyboard navigation | 0.002484228 |
+| | **Issue #3 cumulative** | Awaiting owner review | **0.033912864** |
+
+**Project running estimate: ~$0.20** (issue #2 approximately $0.162, #3 $0.033913; exact itemized subtotal across both issues $0.076070334, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.

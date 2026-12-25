@@ -24,6 +24,7 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #3 | Owner icon correction | Original six-lobed floral Agent icon | 0.008075826 |
 | #3 | Visual correction | Rounded petal geometry after gear-like first render | 0.002194950 |
 | #3 | Flower-to-frog animation | Matched cubic geometry and reversible rAF morph | 0.003961080 |
-| | **Issue #3 cumulative** | Awaiting owner review | **0.048144720** |
+| #3 | Morph accessibility polish | Synchronous reduced-motion endpoint | 0.001316040 |
+| | **Issue #3 cumulative** | Awaiting owner review | **0.049460760** |
 
-**Project running estimate: ~$0.21** (issue #2 approximately $0.162, #3 $0.048145; exact itemized subtotal across both issues $0.090302190, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.
+**Project running estimate: ~$0.21** (issue #2 approximately $0.162, #3 $0.049461; exact itemized subtotal across both issues $0.091618230, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.

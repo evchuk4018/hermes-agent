@@ -22,6 +22,7 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #3 | Initial implementation | Independent fixture tabs, animated bottom nav, 24 tests | 0.031428636 |
 | #3 | Review polish | Minimal scroll markers, stable thread IDs, roving keyboard navigation | 0.002484228 |
 | #3 | Owner icon correction | Original six-lobed floral Agent icon | 0.008075826 |
-| | **Issue #3 cumulative** | Awaiting owner review | **0.041988690** |
+| #3 | Visual correction | Rounded petal geometry after gear-like first render | 0.002194950 |
+| | **Issue #3 cumulative** | Awaiting owner review | **0.044183640** |
 
-**Project running estimate: ~$0.20** (issue #2 approximately $0.162, #3 $0.041989; exact itemized subtotal across both issues $0.084146160, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.
+**Project running estimate: ~$0.20** (issue #2 approximately $0.162, #3 $0.044184; exact itemized subtotal across both issues $0.086341110, plus approximate original issue #2 costs ~$0.12). No other coding or hosting costs included.

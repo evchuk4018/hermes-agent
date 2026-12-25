@@ -61,4 +61,7 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 
 | #5 | Reference-match native swarm | New full-screen overlay reference, functional and frame comparison; no paid calls | 0.000000000 |
 
-**Issue #5 cumulative so far: $0.011621898.** Project estimate ~$0.33 (metered subtotal $0.205074258 plus approximate original $0.12).
+| #5 | Final palette correction | Exact rose-pink #E978A9; green frog #ABCF11, actual computed colors verified, no paid calls | 0.000000000 |
+| | **Issue #5 final cumulative** | Owner approved and merged PR #13 | **0.011621898** |
+
+**Project running estimate: ~$0.33** (metered subtotal $0.205074258 plus approximate original $0.12).

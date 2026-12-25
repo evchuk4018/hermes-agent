@@ -27,8 +27,8 @@
       8px + max(env(safe-area-inset-bottom, 0px), var(--stalker-keyboard-inset, 0px))
     );
   color: var(--stalker-text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, Roboto, system-ui,
+    "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   transition:
     padding-left var(--stalker-motion-duration) var(--stalker-motion-ease),
     padding-right var(--stalker-motion-duration) var(--stalker-motion-ease);

@@ -7,8 +7,8 @@ body,
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, Roboto, system-ui,
+    "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 
 .stalker-preview {

@@ -1,0 +1,545 @@
+// @vitest-environment jsdom
+
+import { act, useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { StalkerComposer } from "./StalkerComposer";
+import { StalkerComposerPreview } from "./StalkerComposerPreview";
+import type {
+  StalkerComposerProps,
+  StalkerModelOption,
+} from "./types";
+
+const MODELS: StalkerModelOption[] = [
+  { id: "fixture-flash", provider: "Fixture", label: "Demo Flash" },
+  { id: "fixture-think", provider: "Fixture", label: "Demo Think" },
+];
+
+let container: HTMLDivElement;
+let root: Root;
+
+function ControlledComposer({
+  initialValue = "",
+  onValueChange,
+  ...rest
+}: Omit<Partial<StalkerComposerProps>, "value" | "onValueChange"> & {
+  initialValue?: string;
+  onValueChange?: (value: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  return (
+    <StalkerComposer
+      {...rest}
+      value={value}
+      onValueChange={(next) => {
+        setValue(next);
+        onValueChange?.(next);
+      }}
+    />
+  );
+}
+
+async function render(ui: ReactNode) {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root.render(ui));
+}
+
+async function rerender(ui: ReactNode) {
+  await act(async () => root.render(ui));
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  container?.remove();
+});
+
+function composer(): HTMLElement {
+  const el = container.querySelector<HTMLElement>(".stalker-composer");
+  if (!el) throw new Error("composer not found");
+  return el;
+}
+
+function textarea(): HTMLTextAreaElement {
+  const el = container.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="Message"]',
+  );
+  if (!el) throw new Error("textarea not found");
+  return el;
+}
+
+function button(label: string): HTMLButtonElement {
+  const el = container.querySelector<HTMLButtonElement>(
+    `button[aria-label="${label}"]`,
+  );
+  if (!el) throw new Error(`button not found: ${label}`);
+  return el;
+}
+
+function maybeButton(label: string): HTMLButtonElement | null {
+  return container.querySelector<HTMLButtonElement>(
+    `button[aria-label="${label}"]`,
+  );
+}
+
+async function click(element: HTMLElement) {
+  await act(async () => element.click());
+}
+
+async function pointerDown(element: HTMLElement) {
+  const event = new MouseEvent("pointerdown", {
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () => element.dispatchEvent(event));
+  return event;
+}
+
+async function typeInto(element: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set;
+  await act(async () => {
+    setter?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function pressKey(
+  element: HTMLElement,
+  init: KeyboardEventInit,
+) {
+  await act(async () => {
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  });
+}
+
+async function dispatchComposition(element: HTMLElement, type: string) {
+  await act(async () => {
+    element.dispatchEvent(new Event(type, { bubbles: true }));
+  });
+}
+
+describe("StalkerComposer", () => {
+  it("renders the idle capsule with accessible native controls", async () => {
+    await render(<ControlledComposer />);
+
+    expect(composer().dataset.expanded).toBe("false");
+    expect(
+      container.querySelector('form[aria-label="Message composer"]'),
+    ).not.toBeNull();
+    expect(textarea().placeholder).toBe("Send a message");
+    expect(textarea().rows).toBe(1);
+    expect(button("Add attachment")).not.toBeNull();
+    expect(button("Start voice input")).not.toBeNull();
+    expect(maybeButton("Send message")).toBeNull();
+    expect(maybeButton("Stop generating")).toBeNull();
+
+    const fileInput = container.querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    expect(fileInput).not.toBeNull();
+    expect(fileInput?.getAttribute("aria-label")).toBe("Attach files");
+  });
+
+  it("expands on focus, reports focus/blur, and keeps the draft on blur", async () => {
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    await render(<ControlledComposer onFocus={onFocus} onBlur={onBlur} />);
+
+    expect(composer().dataset.expanded).toBe("false");
+    await act(async () => textarea().focus());
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    expect(composer().dataset.expanded).toBe("true");
+
+    await typeInto(textarea(), "keep me");
+    await act(async () => textarea().blur());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(textarea().value).toBe("keep me");
+    expect(composer().dataset.expanded).toBe("true");
+    expect(button("Send message")).not.toBeNull();
+  });
+
+  it("disables empty sends and reports draft edits", async () => {
+    const onSend = vi.fn();
+    const onValueChange = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="   "
+        enterToSend
+        onSend={onSend}
+        onValueChange={onValueChange}
+      />,
+    );
+
+    expect(maybeButton("Send message")).toBeNull();
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await typeInto(textarea(), "Hello");
+    expect(onValueChange).toHaveBeenLastCalledWith("Hello");
+    expect(button("Send message")).not.toBeNull();
+  });
+
+  it("sends the draft, attachments, and selected model from the explicit control", async () => {
+    const onSend = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="Hello there"
+        models={MODELS}
+        selectedModelId="fixture-think"
+        attachments={[{ id: "a1", name: "notes.txt" }]}
+        onSend={onSend}
+      />,
+    );
+
+    await click(button("Send message"));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith({
+      text: "Hello there",
+      attachments: [{ id: "a1", name: "notes.txt" }],
+      modelId: "fixture-think",
+    });
+  });
+
+  it("preserves multiline drafts and sends them intact", async () => {
+    const onSend = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue={"Line one\nLine two"}
+        onSend={onSend}
+      />,
+    );
+
+    expect(textarea().value).toBe("Line one\nLine two");
+    await click(button("Send message"));
+    expect(onSend).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Line one\nLine two" }),
+    );
+  });
+
+  it("sends on desktop Enter, ignores Shift+Enter, and requires explicit send on mobile", async () => {
+    const onSend = vi.fn();
+    await render(
+      <ControlledComposer initialValue="Desktop draft" enterToSend onSend={onSend} />,
+    );
+
+    await pressKey(textarea(), { key: "Enter", shiftKey: true });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Desktop draft" }),
+    );
+  });
+
+  it("does not send on Enter when mobile explicit-send mode is active", async () => {
+    const onSend = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="Mobile draft"
+        enterToSend={false}
+        onSend={onSend}
+      />,
+    );
+
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await click(button("Send message"));
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("is IME-safe while composing and sends after composition ends", async () => {
+    const onSend = vi.fn();
+    await render(
+      <ControlledComposer initialValue="こんにちは" enterToSend onSend={onSend} />,
+    );
+
+    await dispatchComposition(textarea(), "compositionstart");
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await dispatchComposition(textarea(), "compositionend");
+    await pressKey(textarea(), { key: "Enter", isComposing: true });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves textarea focus through pointerdown on send until the action runs", async () => {
+    const onSend = vi.fn();
+    const onBlur = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="Touch draft"
+        onSend={onSend}
+        onBlur={onBlur}
+      />,
+    );
+
+    await act(async () => textarea().focus());
+    expect(document.activeElement).toBe(textarea());
+
+    const down = await pointerDown(button("Send message"));
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea());
+    expect(onBlur).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+
+    await click(button("Send message"));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Touch draft" }),
+    );
+  });
+
+  it("dismisses the keyboard by blurring the textarea on send", async () => {
+    const onSend = vi.fn();
+    const onBlur = vi.fn();
+    await render(
+      <ControlledComposer initialValue="Send me" onSend={onSend} onBlur={onBlur} />,
+    );
+
+    await act(async () => textarea().focus());
+    expect(document.activeElement).toBe(textarea());
+
+    await click(button("Send message"));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(textarea());
+  });
+
+  it("shows a stop control while generating and blocks duplicate submits", async () => {
+    const onSend = vi.fn();
+    const onStop = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="Generating"
+        status="generating"
+        enterToSend
+        onSend={onSend}
+        onStop={onStop}
+      />,
+    );
+
+    expect(maybeButton("Send message")).toBeNull();
+    expect(button("Stop generating")).not.toBeNull();
+    await pressKey(textarea(), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+
+    await click(button("Stop generating"));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses an empty generating composer to the resting capsule with Stop", async () => {
+    const onStop = vi.fn();
+    await render(<ControlledComposer status="generating" onStop={onStop} />);
+
+    expect(composer().dataset.expanded).toBe("false");
+    expect(maybeButton("Send message")).toBeNull();
+    expect(button("Stop generating")).not.toBeNull();
+    expect(button("Start voice input").disabled).toBe(true);
+    expect(button("Add attachment").disabled).toBe(true);
+
+    await click(button("Stop generating"));
+    expect(onStop).toHaveBeenCalledTimes(1);
+
+    await act(async () => textarea().focus());
+    expect(composer().dataset.expanded).toBe("true");
+    expect(button("Stop generating")).not.toBeNull();
+
+    await act(async () => textarea().blur());
+    expect(composer().dataset.expanded).toBe("false");
+    expect(button("Stop generating")).not.toBeNull();
+  });
+
+  it("renders an error alert with retry and draft restore callbacks", async () => {
+    const onRetry = vi.fn();
+    const onRestoreDraft = vi.fn();
+    await render(
+      <ControlledComposer
+        status="error"
+        errorMessage="Demo failure"
+        onRetry={onRetry}
+        onRestoreDraft={onRestoreDraft}
+      />,
+    );
+
+    const alert = container.querySelector<HTMLElement>(
+      '.stalker-error[role="alert"]',
+    );
+    expect(alert?.textContent).toContain("Demo failure");
+    expect(composer().dataset.expanded).toBe("true");
+
+    const retry = Array.from(container.querySelectorAll("button")).find(
+      (el) => el.textContent === "Retry",
+    );
+    const restore = Array.from(container.querySelectorAll("button")).find(
+      (el) => el.textContent === "Restore draft",
+    );
+    expect(retry).not.toBeUndefined();
+    expect(restore).not.toBeUndefined();
+
+    await click(retry as HTMLButtonElement);
+    await click(restore as HTMLButtonElement);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRestoreDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a native file picker callback and removes fixture attachments", async () => {
+    const onAttach = vi.fn();
+    const onRemoveAttachment = vi.fn();
+    await render(
+      <ControlledComposer
+        onAttach={onAttach}
+        onRemoveAttachment={onRemoveAttachment}
+      />,
+    );
+
+    const fileInput = container.querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    if (!fileInput) throw new Error("file input not found");
+    const file = new File(["demo"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      value: [file],
+    });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    const attachedFiles = onAttach.mock.calls[0]?.[0] as File[];
+    expect(attachedFiles[0]?.name).toBe("notes.txt");
+
+    await rerender(
+      <ControlledComposer
+        attachments={[{ id: "a1", name: "notes.txt" }]}
+        onAttach={onAttach}
+        onRemoveAttachment={onRemoveAttachment}
+      />,
+    );
+    expect(composer().dataset.expanded).toBe("true");
+    await click(button("Remove attachment notes.txt"));
+    expect(onRemoveAttachment).toHaveBeenCalledWith("a1");
+  });
+
+  it("selects fixture models through the accessible native select", async () => {
+    const onModelSelect = vi.fn();
+    await render(
+      <ControlledComposer
+        initialValue="Pick a model"
+        models={MODELS}
+        selectedModelId="fixture-flash"
+        onModelSelect={onModelSelect}
+      />,
+    );
+
+    const select = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Provider and model"]',
+    );
+    expect(select).not.toBeNull();
+    expect(Array.from(select?.options ?? []).map((o) => o.textContent)).toEqual([
+      "Fixture · Demo Flash",
+      "Fixture · Demo Think",
+    ]);
+    expect(
+      container.querySelector(".stalker-model-label")?.textContent,
+    ).toBe("Demo Flash");
+    const pill = container.querySelector(".stalker-model-pill");
+    expect(pill?.getAttribute("title")).toBe("Fixture · Demo Flash");
+    expect(select?.getAttribute("title")).toBe("Fixture · Demo Flash");
+
+    if (!select) return;
+    await act(async () => {
+      select.value = "fixture-think";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onModelSelect).toHaveBeenCalledWith("fixture-think");
+  });
+
+  it("supports mocked listening state and cancel control", async () => {
+    const onVoiceStart = vi.fn();
+    const onVoiceCancel = vi.fn();
+    await render(
+      <ControlledComposer
+        onVoiceStart={onVoiceStart}
+        onVoiceCancel={onVoiceCancel}
+      />,
+    );
+
+    await click(button("Start voice input"));
+    expect(onVoiceStart).toHaveBeenCalledTimes(1);
+
+    await rerender(
+      <ControlledComposer
+        voiceState="listening"
+        onVoiceStart={onVoiceStart}
+        onVoiceCancel={onVoiceCancel}
+      />,
+    );
+    expect(composer().dataset.expanded).toBe("true");
+    expect(container.textContent).toContain("Listening…");
+    await click(button("Cancel voice input"));
+    expect(onVoiceCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("StalkerComposerPreview", () => {
+  function preview(): HTMLElement {
+    const el = container.querySelector<HTMLElement>(".stalker-preview");
+    if (!el) throw new Error("preview not found");
+    return el;
+  }
+
+  it("keeps nav suppressed through send pointerdown and restores it after send", async () => {
+    await render(<StalkerComposerPreview />);
+
+    await act(async () => textarea().focus());
+    await typeInto(textarea(), "Touch send");
+    expect(preview().dataset.suppressNav).toBe("true");
+
+    const down = await pointerDown(button("Send message"));
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea());
+    expect(preview().dataset.suppressNav).toBe("true");
+
+    await click(button("Send message"));
+    expect(document.activeElement).not.toBe(textarea());
+    expect(preview().dataset.suppressNav).toBe("false");
+    expect(container.textContent).toContain("generating");
+  });
+
+  it("restores reserved nav space after mock send while generating", async () => {
+    await render(<StalkerComposerPreview />);
+
+    expect(preview().dataset.suppressNav).toBe("false");
+    expect(
+      container.querySelector('[data-testid="reserved-nav-space"]'),
+    ).not.toBeNull();
+
+    await act(async () => textarea().focus());
+    expect(preview().dataset.suppressNav).toBe("true");
+
+    await typeInto(textarea(), "Generate without nav suppression");
+    await click(button("Send message"));
+
+    expect(document.activeElement).not.toBe(textarea());
+    expect(preview().dataset.suppressNav).toBe("false");
+    expect(container.textContent).toContain("generating");
+    expect(composer().dataset.expanded).toBe("false");
+    expect(button("Stop generating")).not.toBeNull();
+  });
+});

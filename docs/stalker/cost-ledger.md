@@ -39,6 +39,7 @@ Record each completed, failed or timed-out DeepSeek/OpenCode pass. Costs are in 
 | #4 | C1 guided continuation | Supervisor-reviewed source pill and copy/loading polish | 0.012668106 |
 | #4 | C2 guided continuation | Incremental rendering pacing and scroll anchoring | 0.021862944 |
 | #4 | Supervisor correction | Bounded actual-browser scroll jump, source rows and code header polish | 0.000000000 |
+| #4 | Supervisor motion revision | Fluid word reveal, scroll glide, soft copy feedback | 0.000000000 |
 | | **Issue #4 running subtotal** | Awaiting owner review | **0.101834130** |
 
 **Project running estimate: ~$0.31** (issue #2 estimated $0.162; #3 $0.049460760; #4 $0.101834130). Exact metered subtotal $0.193452360 plus approximate initial $0.12. No remaining balance reported.

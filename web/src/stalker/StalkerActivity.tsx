@@ -7,7 +7,6 @@ import {
   Camera,
   Check,
   ChevronLeft,
-  ChevronRight,
   CircleAlert,
   Coffee,
   Ellipsis,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react'
 import { advance, current, labels, transitions, type Action, type Task } from './activity'
 import { StalkerComposer } from './StalkerComposer'
+import { QuestionCard } from './QuestionCard'
 import './stalker-activity.css'
 
 const icons: Record<string, typeof Activity> = {
@@ -109,26 +109,16 @@ export function TaskReference({ id }: { id: string }) {
   const task = activity?.tasks.find(t => t.id === id)
   if (!activity || !task) return null
   const { status, date } = current(task)
-  const review = task.events[1].status === 'approval'
+  if (task.events[1].status === 'approval') return <Decision task={task} inFeed />
   return (
-    <div className={review ? 'agent-reference decision-card' : 'agent-reference'}>
+    <div className="agent-reference">
       <button onClick={() => activity.open(id)}>
         <Icon task={task} />
         <span>
           {task.title}
-          <small>
-            Demo · {labels[status]} ·{' '}
-            {review
-              ? new Date(date).toLocaleTimeString(undefined, {
-                  hour: 'numeric',
-                  minute: '2-digit'
-                })
-              : stamp(date)}
-          </small>
+          <small>Demo · {labels[status]} · {stamp(date)}</small>
         </span>
-        {review && <ChevronRight size={17} aria-hidden />}
       </button>
-      {review && <Decision task={task} />}
     </div>
   )
 }
@@ -140,76 +130,24 @@ function stamp(date: number) {
     minute: '2-digit'
   })
 }
-function Decision({ task }: { task: Task }) {
+function Decision({ task, inFeed = false }: { task: Task; inFeed?: boolean }) {
   const { change } = useContext(Context)!
   const { status } = current(task)
-  const pending = status === 'approval'
-  const approved = status === 'completed'
-  const rail = useRef<HTMLDivElement>(null)
-  const restoreFocus = useRef(false)
-  const submitted = useRef(false)
-  const [fading, setFading] = useState(false)
-  const description = useId()
-  useLayoutEffect(() => {
-    if (!pending && restoreFocus.current) {
-      rail.current?.focus({ preventScroll: true })
-      restoreFocus.current = false
-    }
-  }, [pending])
-  function decide(action: 'Approve' | 'Reject') {
-    if (submitted.current) return
-    if (action === 'Reject' && !window.confirm('Reject this demo change? The original agenda will stay in place.'))
-      return
-    submitted.current = true
-    setFading(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-    restoreFocus.current = rail.current?.contains(document.activeElement) ?? false
-    change(task.id, action)
-  }
+  const selected = status === 'approval' ? undefined : status === 'completed' ? 0 : 1
   return (
-    <>
-      <p id={description}>{task.events[1].text}</p>
-      <div
-        className="activity-actions decision-rail"
-        data-decision={pending ? 'pending' : approved ? 'approved' : 'rejected'}
-        ref={rail}
-        tabIndex={-1}
-        role="group"
-        aria-label="Demo decision"
-      >
-        <i className="decision-glass reject-glass" aria-hidden />
-        <i className="decision-glass approve-glass" aria-hidden />
-        {(pending || fading) &&
-          (['Reject', 'Approve'] as const).map(action => {
-            const Mark = action === 'Approve' ? Check : X
-            const label = (
-              <>
-                <Mark size={action === 'Approve' ? 18 : 17} aria-hidden /> {action}
-              </>
-            )
-            return pending ? (
-              <button key={action} aria-describedby={description} onClick={() => decide(action)}>
-                {label}
-              </button>
-            ) : (
-              <span key={action} className="decision-outgoing" aria-hidden onAnimationEnd={() => setFading(false)}>
-                {label}
-              </span>
-            )
-          })}
-        <span role="status">
-          {!pending &&
-            (approved ? (
-              <>
-                <Check size={18} aria-hidden /> Approved · Demo only
-              </>
-            ) : (
-              <>
-                <X size={17} aria-hidden /> Rejected · No changes
-              </>
-            ))}
-        </span>
-      </div>
-    </>
+    <QuestionCard
+      className={inFeed ? 'agent-reference decision-card' : 'decision-card'}
+      prompt={task.events[1].text}
+      options={['Approve', 'Reject']}
+      selected={selected}
+      status={labels[status]}
+      onChoose={index => {
+        if (index === 1 && !window.confirm('Reject this demo change? The original agenda will stay in place.'))
+          return false
+        change(task.id, index === 0 ? 'Approve' : 'Reject')
+        return true
+      }}
+    />
   )
 }
 function Actions({ task }: { task: Task }) {
@@ -274,7 +212,7 @@ function Detail({
             <button
               onClick={() => {
                 if (scroll.current) scroll.current.scrollTop = 0
-                scroll.current?.querySelector<HTMLElement>('.decision-rail')?.focus({ preventScroll: true })
+                scroll.current?.querySelector<HTMLElement>('.decision-card')?.focus({ preventScroll: true })
               }}
             >
               Review decision
@@ -290,9 +228,7 @@ function Detail({
           {labels[status]}
         </div>
         {review ? (
-          <div className="decision-card">
-            <Decision task={task} />
-          </div>
+          <Decision task={task} />
         ) : (
           <p>{task.events[1].text}</p>
         )}

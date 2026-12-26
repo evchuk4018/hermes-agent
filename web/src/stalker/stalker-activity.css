@@ -68,11 +68,11 @@
   color: #aaa;
 }
 .stalker-panel[data-tab='agent'] .stalker-message--assistant .stalker-message-bubble {
-  background: #1e1e1e;
+  background: #212121;
   padding: 13px 16px;
-  border-radius: 20px;
+  border-radius: 26px;
   box-sizing: border-box;
-  max-width: min(84%, 520px);
+  max-width: min(85.15%, 520px);
 }
 .stalker-panel[data-tab='agent'] .stalker-message-feed {
   gap: 16px;
@@ -258,9 +258,17 @@
   font-size: 20px;
   line-height: 1.24;
 }
-@media (min-width: 600px) {
-  .stalker-panel[data-tab='agent'] .stalker-jump-to-latest {
-    left: calc(100% - 38px);
+.stalker-panel[data-tab='agent'] .stalker-jump-to-latest {
+  left: calc(100% - 38px);
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  .stalker-message:has(> .question-card) {
+    position: relative;
+  }
+  .question-card + .stalker-message-footer {
+    position: absolute;
+    right: 0;
+    bottom: 48px;
   }
 }
 .activity-list h2 {
@@ -453,206 +461,90 @@
     transition: none;
   }
 }
-
-.decision-card {
+.question-card {
   box-sizing: border-box;
-  width: min(100%, 420px);
-  padding: 15px 14px 12px;
-  border-radius: 23px;
-  background:
-    radial-gradient(ellipse at 8% 0%, #e978a917, transparent 65%),
-    linear-gradient(145deg, #ffffff14, #ffffff04 70%, #ffffff0e), #141316d9;
-  box-shadow:
-    inset 0 1px 0 #ffffff38,
-    inset 0 0 0 1px #ffffff10,
-    inset 0 -1px 1px #ffffff09,
-    0 8px 20px #0003;
-  backdrop-filter: blur(18px) saturate(1.4);
+  position: relative;
+  width: min(85.15%, 520px);
+  padding: 12px 16px 16px;
+  border-radius: 26px;
+  background: #212121;
+  color: #fff;
+  font: 500 17px/24px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
 }
-.decision-card > button {
-  width: 100%;
-  min-height: 44px;
-  gap: 10px;
-  line-height: 1.35;
-  font-weight: 620;
-}
-.decision-card > button > svg {
-  margin-left: auto;
-  flex: none;
-  color: #aaa;
-}
-.decision-card .activity-icon {
-  width: 38px;
-  height: 38px;
-  background: #e978a914;
-  box-shadow: inset 0 1px 1px #ffffff21;
-  color: var(--stalker-theme-accent);
-  border-radius: 50%;
-}
-.decision-card small {
-  font-size: 12px;
-  color: #c3bdc1;
-  margin-top: 3px;
-}
-.activity-progress .decision-card {
+.activity-progress .question-card {
+  width: min(100%, 520px);
   margin: 20px auto 28px;
 }
-.decision-card p {
-  margin: 12px 3px 15px;
-  line-height: 1.45;
-  font-size: 16px;
-  color: #f2eff1;
-  text-wrap: pretty;
+.question-card p {
+  margin: 0 0 15px;
+  line-height: 24px;
 }
-.activity-progress .decision-card p {
-  margin-top: 0;
-}
-.decision-card .decision-rail {
+.question-options {
   display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 0;
-  margin: 0;
-  padding: 4px;
-  border-radius: 30px;
-  background: linear-gradient(#0004, #ffffff05), #ffffff05;
-  box-shadow:
-    inset 0 1px 3px #0006,
-    0 1px 0 #ffffff1f;
+  gap: 6px;
 }
-/* Both lenses stay mounted so a press can flow into the saved result.
-   The split follows the 1 : 1.2 grid, with circular ends at every width. */
-.decision-card .decision-rail {
+.question-card .question-options button {
   position: relative;
-  isolation: isolate;
-  --split: calc(100% / 2.2);
-  --flow: 480ms cubic-bezier(0.22, 0.72, 0.19, 1);
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 38px 8px 17px;
+  border: 0;
+  border-radius: 16px;
+  background: #414141;
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms ease-out, opacity 160ms;
 }
-.decision-glass {
-  position: absolute;
-  inset: 4px;
+.question-options button svg {
   pointer-events: none;
-  background: #e978a910;
-  clip-path: inset(0 round 25px);
-  transition:
-    clip-path var(--flow),
-    transform var(--flow),
-    background-color 360ms ease-in-out,
-    opacity 270ms;
-}
-.decision-glass::after {
-  content: '';
   position: absolute;
-  inset: 0;
-  background: linear-gradient(160deg, #ffffff50, transparent 65%), linear-gradient(#ffffff66, transparent 2px);
-  opacity: 0.13;
-  transition: opacity 380ms;
+  right: 14px;
+  top: calc(50% - 8.5px);
+  opacity: 0;
+  transition: opacity 160ms;
 }
-.approve-glass {
-  transform-origin: 73% center;
-}
-.reject-glass {
-  transform-origin: 23% center;
-}
-.decision-rail:not([data-decision='approved']) .approve-glass {
-  background-color: var(--stalker-theme-accent);
-  clip-path: inset(0 0 0 var(--split) round 25px);
-}
-.decision-rail:not([data-decision='approved']) .approve-glass::after {
+.question-options button[aria-pressed='true'] svg {
   opacity: 1;
 }
-.decision-rail:not([data-decision='rejected']) .reject-glass {
-  background-color: #ffffff08;
-  clip-path: inset(0 calc(100% - var(--split)) 0 0 round 25px);
+.question-card .question-options button:disabled {
+  cursor: default;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
 }
-[data-decision='approved'] .reject-glass,
-[data-decision='rejected'] .approve-glass {
-  opacity: 0;
-  transform: scale(0.86);
+.question-card .question-options button[aria-pressed='false'] {
+  opacity: .58;
 }
-[data-decision='pending']:has(button:first-of-type:active) .reject-glass,
-[data-decision='pending']:has(button:last-of-type:active) .approve-glass {
-  transform: scale(0.94);
-  transition-duration: 90ms;
+.question-card .question-options button:enabled:active {
+  transform: scale(.98);
 }
-[data-decision='pending']:has(button:first-of-type:active) .reject-glass {
-  background-color: #ffffff30;
-}
-.decision-card .decision-rail button,
-.decision-rail > span {
-  position: relative;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 6px;
-  min-height: 44px;
-  font-size: 15px;
-  font-weight: 580;
-  color: #e1dcdf;
-  background: transparent;
-  border-radius: 25px;
-  transition: transform 180ms;
-}
-.decision-card .decision-rail button:last-of-type,
-.decision-rail .decision-outgoing:nth-child(4) {
-  grid-column: 2;
-  color: #2c101c;
-}
-.decision-card .decision-rail button:first-of-type,
-.decision-rail .decision-outgoing:nth-child(3) {
-  grid-column: 1;
-}
-.decision-card .decision-rail button:active {
-  transform: scale(0.94);
-  transition-duration: 90ms;
-}
-.decision-rail:focus-visible {
-  outline: 2px solid var(--stalker-theme-accent);
+.question-card:focus-visible,
+.question-card .question-options button:focus-visible {
+  outline: 2px solid white;
   outline-offset: 2px;
 }
-.decision-card svg,
-.decision-rail > span {
-  pointer-events: none;
-}
-.decision-rail .decision-outgoing {
-  animation: decision-out 185ms ease-out both;
-}
-@keyframes decision-out {
-  to {
-    opacity: 0;
-    transform: translateY(-13px) scale(0.92);
-  }
-}
-.decision-rail > [role='status'] {
-  grid-column: 1 / -1;
-  color: #f1b1cc;
-  transition:
-    transform 360ms 85ms ease-out,
-    opacity 190ms 85ms ease-out;
-}
-.decision-rail > [role='status']:empty {
-  opacity: 0;
-  transform: translateY(13px) scale(0.94);
+.question-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 @media (prefers-reduced-motion: reduce) {
-  .decision-card .decision-rail button,
-  .decision-rail > [role='status'],
-  .decision-rail .decision-glass,
-  .decision-rail .decision-glass::after {
-    animation: none;
+  .question-card .question-options button,
+  .question-options button svg {
     transition: none;
   }
-  .decision-rail .decision-outgoing {
-    display: none;
+  .question-card .question-options button:enabled:active {
+    transform: none;
   }
 }
-@media (min-width: 600px) and (max-height: 500px) {
-  .agent-reference.decision-card {
-    padding-block: 6px;
-  }
-  .agent-reference.decision-card p {
-    margin-block: 4px 8px;
-    font-size: 15px;
-  }
+.stalker-message-bubble + .question-card {
+  margin-top: -2px;
 }

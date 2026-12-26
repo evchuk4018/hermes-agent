@@ -27,7 +27,12 @@ const TAB_LABELS: Record<StalkerTab, string> = {
 };
 
 type SeedMessage = Pick<StalkerMessage, "role" | "content"> &
-  Pick<Partial<StalkerMessage>, "attachments" | "taskId">;
+  Pick<Partial<StalkerMessage>, "attachments" | "taskId" | "question">;
+
+const FORMAT_QUESTION = {
+  prompt: "How would you like everyone to share their projects?",
+  options: ["Quick demos", "Small groups", "A gallery walk"],
+};
 
 const AGENT_SEED: SeedMessage[] = [
   {
@@ -57,6 +62,7 @@ const AGENT_SEED: SeedMessage[] = [
     role: "assistant",
     content:
       "Try a “make one small useful thing” theme — for example, a personal one-page site or a tiny automations checklist. Give each person a starter template so beginners can finish, and leave an optional stretch step for anyone who moves faster.",
+    question: FORMAT_QUESTION,
   },
   {
     role: "user",
@@ -109,6 +115,7 @@ export function createSeedMessages(tab: StalkerTab): StalkerMessage[] {
   return seeds.map((seed, index) => ({
     id: `${threadId}-msg-${index + 1}`,
     taskId: seed.taskId,
+    question: seed.question,
     role: seed.role,
     content: seed.content,
     status: "completed",
@@ -238,9 +245,16 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   thread, selectedChat, onSnapshot,
 }: StalkerFixturePanelProps) {
   const threadId = thread?.id ?? `fixture-${tab}`;
-  const [messages, setMessages] = useState<StalkerMessage[]>(() =>
-    thread?.messages ?? createSeedMessages(tab),
-  );
+  const [messages, setMessages] = useState<StalkerMessage[]>(() => {
+    if (!thread) return createSeedMessages(tab);
+    // Attach the picker to the same bundled answer in older local demos.
+    return thread.messages.map(message =>
+      tab === "agent" && message.id === "fixture-agent-msg-4" &&
+      message.content === AGENT_SEED[3].content && !message.question
+        ? { ...message, question: FORMAT_QUESTION }
+        : message,
+    );
+  });
   const [value, setValue] = useState(thread?.draft ?? "");
   const [focused, setFocused] = useState(false);
   const [attachments, setAttachments] = useState<StalkerAttachment[]>(thread?.attachments ?? []);
@@ -853,6 +867,13 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
 
             <StalkerMessageFeed
               messages={messages}
+              onChoose={(id, index) => {
+                setMessages(previous => previous.map(message => {
+                  const q = message.question;
+                  if (message.id !== id || !q || q.selected !== undefined || !q.options[index]) return message;
+                  return { ...message, question: { ...q, selected: index } };
+                }));
+              }}
               threadId={threadId}
               label={label}
             />

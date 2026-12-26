@@ -1,3 +1,4 @@
+import { QuestionCard } from "./QuestionCard";
 import { TaskReference } from "./StalkerActivity";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Copy, Globe } from "lucide-react";
@@ -9,6 +10,7 @@ export interface StalkerMessageFeedProps {
   messages: StalkerMessage[];
   threadId: string;
   label: string;
+  onChoose?: (id: string, index: number) => void;
 }
 
 const PROGRESS_LABELS: Record<"searching" | "reading", string> = {
@@ -97,6 +99,7 @@ export function StalkerMessageFeed({
   messages,
   threadId,
   label,
+  onChoose,
 }: StalkerMessageFeedProps) {
   return (
     <div
@@ -107,6 +110,7 @@ export function StalkerMessageFeed({
       aria-label={`${label} demo messages`}
     >
       {messages.map((message) => {
+        const question = threadId === "fixture-agent" && onChoose ? message.question : undefined;
         const isUser = message.role === "user";
         const attachments = message.attachments ?? [];
         const sources = message.sources ?? [];
@@ -237,6 +241,17 @@ export function StalkerMessageFeed({
               </div>
             )}
 
+            {question && onChoose && (
+              <QuestionCard
+                prompt={question.prompt}
+                options={question.options}
+                selected={question.selected}
+                onChoose={index => {
+                  onChoose(message.id, index);
+                  return true;
+                }}
+              />
+            )}
             {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
             {attachments.length > 0 && (
               <ul

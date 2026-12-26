@@ -30,7 +30,14 @@ export interface StalkerSource {
   description: string;
 }
 
+export interface Question {
+  prompt: string;
+  options: string[];
+  selected?: number;
+}
+
 export interface StalkerMessage {
+  question?: Question;
   id: string;
   role: StalkerMessageRole;
   content: string;

@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { isQuestion } from "./chat-history";
 import { StalkerComposerPreview } from "./StalkerComposerPreview";
 
 let container: HTMLDivElement;
@@ -352,37 +353,61 @@ describe("Agent and Activity reload", () => {
     const card = () => panel("agent").querySelector(".decision-card")!;
     expect(card().textContent).toContain("10:30 to 10:45");
     expect(card().textContent).toContain("No invitations will be sent.");
-    const controls = Array.from(card().querySelectorAll<HTMLButtonElement>(".decision-rail button"));
+    const controls = Array.from(card().querySelectorAll<HTMLButtonElement>("button"));
     const chosen = controls.find(el => el.textContent?.trim() === choice)!;
-    const lens = () => card().querySelector("." + choice.toLowerCase() + "-glass");
-    const original = lens();
-    expect(original).toBeTruthy();
+    expect(controls.map(el => el.textContent)).toEqual(["Approve", "Reject"]);
     chosen.focus();
     await act(async () => {
       chosen.click();
       chosen.click();
       controls.find(el => el !== chosen)!.click();
     });
-    expect(lens()).toBe(original);
-    expect(document.activeElement).toBe(card().querySelector(".decision-rail"));
-    expect(card().querySelectorAll(".decision-rail button")).toHaveLength(0);
+    expect(document.activeElement).toBe(card());
+    expect(card().querySelectorAll("button:enabled")).toHaveLength(0);
     await reload();
-    expect(card().querySelector(".decision-outgoing")).toBeNull();
+    expect(card().querySelector('[aria-pressed="true"]')?.textContent).toBe(choice);
     const result = choice === "Approve" ? "Approved" : "Rejected";
-    expect(card().textContent).toContain(result);
-    await click(card().querySelector("button")!);
+    await click(button("Open Activity"));
+    await click(container.querySelector<HTMLButtonElement>(".activity-row")!);
     expect(container.querySelector(".activity-progress")?.textContent).toContain(result);
     expect(container.querySelectorAll(".activity-progress li")).toHaveLength(3);
-    expect(container.querySelectorAll(".activity-progress .decision-rail button")).toHaveLength(0);
+    expect(container.querySelectorAll(".activity-progress .decision-card button:enabled")).toHaveLength(0);
   });
 
   it("keeps a dismissed rejection pending", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     await render();
-    await click(panel("agent").querySelector<HTMLButtonElement>(".decision-rail button")!);
+    await click(panel("agent").querySelector<HTMLButtonElement>(".decision-card button:last-child")!);
     await reload();
-    expect(panel("agent").querySelectorAll(".decision-rail button")).toHaveLength(2);
+    expect(panel("agent").querySelectorAll(".decision-card button:enabled")).toHaveLength(2);
     expect(JSON.parse(localStorage.getItem("stalker-activity-v1")!).tasks[0].events).toHaveLength(2);
+  });
+
+  it("locks only the chosen question across rapid taps and reload", async () => {
+    await render();
+    const picker = () => panel("agent").querySelector(".question-card:not(.decision-card)")!;
+    const choices = picker().querySelectorAll("button");
+    expect(choices).toHaveLength(3);
+    await act(async () => { choices[1].click(); choices[0].click(); });
+    await reload();
+    expect(picker().querySelector('[aria-pressed="true"]')?.textContent).toBe("Small groups");
+    expect(picker().querySelectorAll("button:enabled")).toHaveLength(0);
+    expect(panel("agent").querySelectorAll(".decision-card button:enabled")).toHaveLength(2);
+    expect(panel("chat").querySelector(".question-card")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("stalker-activity-v1")!).tasks[0].events).toHaveLength(2);
+  });
+
+  it("validates question fields and option bounds", () => {
+    expect(isQuestion({ prompt: " ", options: ["A", "B"] })).toBe(false);
+    for (const count of [2, 3, 4, 5]) {
+      expect(isQuestion({prompt: "Pick", options: Array.from({length: count}, (_, i) => String(i)), selected: count - 1})).toBe(true);
+    }
+    for (const options of [[], ["A"], ["A", " B ", "b"], ["", "a"], ["x", 2], [..."abcdef"]]) {
+      expect(isQuestion({ prompt: "Pick", options })).toBe(false);
+    }
+    for (const selected of [null, -1, 0.5, 2, "1"]) {
+      expect(isQuestion({ prompt: "Pick", options: ["A", "B"], selected })).toBe(false);
+    }
   });
 
   it("recovers from malformed storage without rendering untrusted task statuses", async () => {

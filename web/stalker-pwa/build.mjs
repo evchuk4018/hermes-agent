@@ -1,0 +1,31 @@
+import { createHash } from 'node:crypto'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { build } from 'vite'
+import react from '@vitejs/plugin-react'
+
+const root = import.meta.dirname
+const outDir = root + '/dist'
+await build({
+  root,
+  configFile: false,
+  base: './',
+  publicDir: 'static',
+  plugins: [react()],
+  build: { outDir, emptyOutDir: true }
+})
+
+// Only files from this clean, isolated build can enter the shell. Pin every
+// byte so a redirect, login page or partially published release fails closed.
+const digest = bytes => createHash('sha256').update(bytes).digest('base64')
+const files = {}
+for (const path of (await readdir(outDir, { recursive: true })).sort()) {
+  if (path === 'assets') continue
+  if (!/^(index\.html|manifest\.webmanifest|frog-(180|192|512)\.png|assets\/[\w.-]+\.(js|css|woff2?|ttf))$/.test(path)) {
+    throw new Error('Unexpected shell file ' + path)
+  }
+  files[path] = 'sha256-' + digest(await readFile(outDir + '/' + path))
+}
+const worker = await readFile(root + '/worker.js', 'utf8')
+const version = digest(JSON.stringify(files) + worker)
+await writeFile(outDir + '/sw.js',
+  'const files = ' + JSON.stringify(files) + '\nconst version = ' + JSON.stringify(version) + '\n' + worker)

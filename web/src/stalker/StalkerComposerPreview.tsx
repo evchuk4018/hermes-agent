@@ -2,7 +2,7 @@ import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
 import { loadAgent } from './agent-storage'
 import { ActivityLayer } from './StalkerActivity'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { StalkerChatDrawer } from './StalkerChatDrawer'
 import { StalkerBottomNav } from './StalkerBottomNav'
 import { StalkerFixturePanel, createSeedMessages } from './StalkerFixturePanel'
@@ -58,7 +58,7 @@ function initialHistory(): HistoryState {
     ]
   }
 }
-export function StalkerComposerPreview() {
+export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [preferences, setPreferences] = useState(readPreferences)
   const [saved, setSaved] = useState(true)
@@ -171,7 +171,7 @@ export function StalkerComposerPreview() {
       <Settings dialog={dialog} value={preferences} saved={saved} onChange={next => {
         setPreferences(next)
         setSaved(savePreferences(next))
-      }}/>
+      }}>{children}</Settings>
       <ActivityLayer active={activeTab === 'agent'}>
       <StalkerChatDrawer
         onSettings={() => dialog.current?.showModal()}

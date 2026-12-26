@@ -284,40 +284,64 @@
   color: #bdbdbd;
 }
 
+.stalker-message--user {
+  gap: 4px;
+}
 .stalker-message-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
+  display: grid;
+  gap: 4px;
+  width: min(97%, 520px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
 .stalker-message-attachment {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  max-width: 100%;
-  padding: 4px 9px;
-  border: 1px solid #2a2a2a;
-  border-radius: 999px;
-  background: #141414;
-  color: #d8d8d8;
-  font-size: 12px;
-  line-height: 16px;
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 24px;
+  background: #212121;
+  color: #fff;
 }
-
+.stalker-file-tile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: #414141;
+}
+.stalker-file-tile[data-sheet="true"] {
+  color: #46d88b;
+}
+.stalker-file-label {
+  display: grid;
+  gap: 2px;
+}
 .stalker-message-attachment-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 22px;
+  letter-spacing: -.02em;
 }
-
 .stalker-message-attachment-meta {
-  color: #7f7f7f;
-  font-size: 11px;
-  white-space: nowrap;
+  color: #aaa;
+  font-size: 13px;
+  line-height: 17px;
+}
+.stalker-file-info {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .stalker-message-progress {
@@ -669,17 +693,17 @@ a.stalker-source-url:hover {
 .stalker-flow-word {
   display: inline-block;
   max-width: 100%;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 34%, rgba(0,0,0,.7) 43%, transparent 67%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 34%, rgba(0,0,0,.7) 43%, transparent 67%, transparent 100%);
-  -webkit-mask-size: 310% 100%;
-  mask-size: 310% 100%;
-  animation: stalker-ink-flow 310ms cubic-bezier(.15,.65,.2,1) both;
+  animation: stalker-ink-flow 310ms cubic-bezier(.15,.65,.2,1) backwards;
 }
 .stalker-flow-word:nth-of-type(3n + 2) { animation-delay: 9ms; }
 .stalker-flow-word:nth-of-type(3n + 3) { animation-delay: 18ms; }
 @keyframes stalker-ink-flow {
-  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; opacity: .66; filter: blur(.8px); transform: translate3d(0,1px,0); }
-  to { -webkit-mask-position: 0% 0; mask-position: 0% 0; opacity: 1; filter: blur(0); transform: translate3d(0,0,0); }
+  from, to {
+    mask-image: linear-gradient(90deg, #000 34%, rgba(0,0,0,.7) 43%, transparent 67%);
+    mask-size: 310% 100%;
+  }
+  from { mask-position: 100% 0; opacity: .66; }
+  to { mask-position: 0% 0; opacity: 1; }
 }
 /* The copy affordance has no container: an invisible target with movement
    on the glyph itself. Color and a drawn check give the feedback, never a bubble. */

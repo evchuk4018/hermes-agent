@@ -78,6 +78,8 @@ describe("StalkerRichText", () => {
       ].join("\n"),
     );
 
+    // Wait for the real split KaTeX module, including its stylesheet.
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(container.querySelector("h2")?.textContent).toBe("Heading");
     expect(container.querySelector("strong")?.textContent).toBe("Bold");
     expect(container.querySelector("code")?.textContent).toBe("inline");

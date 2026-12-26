@@ -421,3 +421,58 @@ describe("Agent and Activity reload", () => {
     expect(textarea().value).toBe("");
   });
 });
+
+describe("Polished Agent", () => {
+  async function freshAgent() {
+    localStorage.removeItem("stalker-chat-history-v1");
+    history.replaceState(null, "", "#agent");
+    await render();
+  }
+
+  it("keeps one Activity trigger on the mascot and returns to the draft", async () => {
+    await freshAgent();
+    await typeInto(textarea(), "Keep this draft");
+    const frog = button("Open Activity");
+    expect(frog.querySelectorAll(".frog-pupil")).toHaveLength(2);
+    expect(container.querySelectorAll('[aria-label="Open Activity"]')).toHaveLength(1);
+    await click(frog);
+    expect(frog.disabled).toBe(true);
+    await click(button("Close Activity"));
+    expect(textarea().value).toBe("Keep this draft");
+    expect(button("Open Activity")).toBe(frog);
+  });
+
+  it("sends several files without an empty bubble and retains file metadata", async () => {
+    await freshAgent();
+    const input = panel("agent").querySelector<HTMLInputElement>('input[type="file"]')!;
+    const files = [
+      new File([], "Sample-data.csv", { type: "text/csv" }),
+      new File([], "A long synthetic filename for another document.pdf", { type: "application/pdf" }),
+      new File([], "remove.txt", { type: "text/plain" }),
+    ];
+    Object.defineProperty(input, "files", { configurable: true, value: files });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await click(button("Remove attachment remove.txt"));
+    await click(button("Send message"));
+    const sent = panelMessages("agent").at(-2)!;
+    expect(sent.querySelector(".stalker-message-bubble")).toBeNull();
+    expect(sent.querySelectorAll(".stalker-message-attachment")).toHaveLength(2);
+    expect(sent.querySelector('[data-sheet="true"]')).toBeTruthy();
+    expect(sent.textContent).toContain("CSV File");
+    expect(sent.textContent).toContain("text/csv");
+    expect(sent.textContent).toContain(files[1].name);
+    expect(sent.textContent).not.toContain("remove.txt");
+  });
+
+  it("places the file list before its matching text and leaves unopened threads searchable", async () => {
+    await freshAgent();
+    const sent = panelMessages("agent").find(m => m.querySelector(".stalker-message-attachments"))!;
+    expect(sent.querySelector(".stalker-message-attachments + .stalker-message-bubble")).toBeTruthy();
+    expect(container.querySelectorAll('[data-stalker-panel][data-tab="chat"]')).toHaveLength(1);
+    await click(button("Open chat history"));
+    const garden = Array.from(container.querySelectorAll<HTMLButtonElement>(".stalker-drawer-thread"))
+      .find(row => row.textContent?.includes("balcony"))!;
+    await click(garden);
+    expect(container.querySelector('[data-stalker-panel][data-active="true"]')?.textContent).toContain("rosemary");
+  });
+});

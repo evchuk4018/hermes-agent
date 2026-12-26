@@ -1,9 +1,10 @@
 import { Pulse } from "./preferences";
 import { AGENT_KEY, saveLocal } from "./agent-storage";
 import { proposal } from "./activity";
-import { useContext, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useCallback, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StalkerComposer } from "./StalkerComposer";
+import { prepareMath } from "./StalkerRichText";
 import { StalkerMessageFeed } from "./StalkerMessageFeed";
 import type { HistoryThread } from "./chat-history";
 import type {
@@ -435,11 +436,12 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   };
 
   useLayoutEffect(() => {
-    followBottom();
+    if (active) followBottom();
+    else stopFollowing();
   }, [messages, active]);
 
   useEffect(() => {
-    if (typeof ResizeObserver === "undefined") return;
+    if (!active || typeof ResizeObserver === "undefined") return;
     const scrollElement = scrollRef.current;
     const contentElement = contentRef.current;
     if (!scrollElement || !contentElement) return;
@@ -447,7 +449,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     observer.observe(scrollElement);
     observer.observe(contentElement);
     return () => observer.disconnect();
-  }, []);
+  }, [active]);
 
   const runGeneration = (
     turn: ActiveTurn,
@@ -457,6 +459,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     clearTimers();
     const runId = ++runIdRef.current;
     const reply = buildSyntheticReply(tab, turn.payload.text);
+    if (reply.demoKind === "rich") void prepareMath();
     const chunks = splitIntoChunks(reply.content);
     const isSearchDemo = reply.demoKind === "search";
     const isDemo = isSearchDemo || reply.demoKind === "rich";
@@ -723,7 +726,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
 
   const handleScroll = () => {
     const element = scrollRef.current;
-    if (!element || jumpingRef.current) return;
+    if (!active || !element || jumpingRef.current) return;
     snapshotRef.current={...snapshotRef.current,scrollTop:element.scrollTop};
     publishSnapshot();
     if (lastFollowPosition.current !== null) {
@@ -789,6 +792,14 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     };
     jumpFrameRef.current = requestAnimationFrame(frame);
   };
+
+  const choose = useCallback((id: string, index: number) => {
+    setMessages(previous => previous.map(message => {
+      const q = message.question;
+      if (message.id !== id || !q || q.selected !== undefined || !q.options[index]) return message;
+      return { ...message, question: { ...q, selected: index } };
+    }));
+  }, []);
 
   const label = TAB_LABELS[tab];
 
@@ -856,13 +867,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
 
             <StalkerMessageFeed
               messages={messages}
-              onChoose={(id, index) => {
-                setMessages(previous => previous.map(message => {
-                  const q = message.question;
-                  if (message.id !== id || !q || q.selected !== undefined || !q.options[index]) return message;
-                  return { ...message, question: { ...q, selected: index } };
-                }));
-              }}
+              onChoose={choose}
               threadId={threadId}
               label={label}
             />

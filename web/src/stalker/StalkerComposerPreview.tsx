@@ -5,7 +5,7 @@ import { ActivityLayer } from './StalkerActivity'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { StalkerChatDrawer } from './StalkerChatDrawer'
 import { StalkerBottomNav } from './StalkerBottomNav'
-import { StalkerFixturePanel, createSeedMessages } from './StalkerFixturePanel'
+import { StalkerFixturePanel, createSeedMessages, type StalkerFixturePanelProps } from './StalkerFixturePanel'
 import { useStalkerKeyboardInset } from './use-keyboard-inset'
 import {
   createThread,
@@ -58,6 +58,16 @@ function initialHistory(): HistoryState {
     ]
   }
 }
+// Mount the selected chat immediately, then retain it across switches. An
+// unopened history entry needs search metadata, not a second DOM and timers.
+function HistoryPanel(props: StalkerFixturePanelProps) {
+  const [visited, setVisited] = useState(!!props.selectedChat)
+  useEffect(() => {
+    if (props.selectedChat) setVisited(true)
+  }, [props.selectedChat])
+  return props.selectedChat || visited ? <StalkerFixturePanel {...props} /> : null
+}
+
 export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [preferences, setPreferences] = useState(readPreferences)
@@ -195,7 +205,7 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
             onFocusChange={handleFocusChange}
           />
           {history.threads.map(thread => (
-            <StalkerFixturePanel
+            <HistoryPanel
               key={thread.id}
               tab="chat"
               thread={thread}

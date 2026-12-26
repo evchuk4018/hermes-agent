@@ -14,9 +14,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkRehype from "remark-rehype";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import rehypeKatex from "rehype-katex";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
-import "katex/dist/katex.min.css";
 
 const codeClassNameRule: [string, RegExp, string, string] = [
   "className",
@@ -47,8 +45,24 @@ const markdownProcessor = unified()
   .use(
     rehypeSanitize,
     sanitizeSchema as unknown as Parameters<typeof rehypeSanitize>[0],
-  )
-  .use(rehypeKatex, { trust: false });
+  );
+
+type MathExtension = typeof import("./math-renderer");
+let mathReady: MathExtension | undefined;
+let pending: Promise<MathExtension | undefined> | undefined;
+
+// Loading the optional renderer must never blank out a message. The base
+// pipeline already sanitizes math as code, even if a chunk fails to load.
+export function prepareMath() {
+  pending ??= import("./math-renderer").then(module => {
+    mathReady = module;
+    return module;
+  }).catch(() => {
+    pending = undefined;
+    return undefined;
+  });
+  return pending;
+}
 
 interface HastNodeLike {
   type?: string;
@@ -227,9 +241,10 @@ function addWordFlow(node: FlowNode, inheritedSkip = false): void {
   });
 }
 
-function renderMarkdown(content: string, flow: boolean): ReactNode {
+function renderMarkdown(content: string, flow: boolean, math?: MathExtension): ReactNode {
   const tree = markdownProcessor.parse(content);
-  const hast = markdownProcessor.runSync(tree) as unknown as HastRoot;
+  const sanitized = markdownProcessor.runSync(tree);
+  const hast = (math ? math.render(sanitized) : sanitized) as unknown as HastRoot;
   if (flow) addWordFlow(hast as unknown as FlowNode);
   return toJsxRuntime(hast, {
     Fragment,
@@ -252,7 +267,16 @@ export const StalkerRichText = memo(function StalkerRichText({
   className,
   flow = false,
 }: StalkerRichTextProps) {
-  const rendered = useMemo(() => renderMarkdown(content, flow), [content, flow]);
+  const needsMath = content.includes("$") || (content.includes("math") && /(`{3}|~{3})/.test(content));
+  const [math, setMath] = useState(() => mathReady);
+  useEffect(() => {
+    if (!needsMath || math) return;
+    let live = true;
+    void prepareMath().then(module => { if (live) setMath(module); });
+    return () => { live = false; };
+  }, [needsMath, math]);
+  const rendered = useMemo(() => renderMarkdown(content, flow, needsMath ? math : undefined),
+    [content, flow, math, needsMath]);
   return (
     <div className={`stalker-richtext${className ? ` ${className}` : ""}`}>
       {rendered}

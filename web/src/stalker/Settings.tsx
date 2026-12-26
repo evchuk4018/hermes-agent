@@ -1,4 +1,4 @@
-import { type Ref, useState } from 'react'
+import { type ReactNode, type Ref, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { defaults, theme, validHex, type Preferences } from './preferences'
 import { useStalkerKeyboardInset } from './use-keyboard-inset'
@@ -10,13 +10,14 @@ const colors = {
 }
 
 interface Props {
+  children?: ReactNode
   dialog: Ref<HTMLDialogElement>
   value: Preferences
   onChange: (value: Preferences) => void
   saved: boolean
 }
 
-export function Settings({ dialog, value, onChange, saved }: Props) {
+export function Settings({ dialog, value, onChange, saved, children }: Props) {
   const [hex, setHex] = useState(value.accent)
   const inset = useStalkerKeyboardInset()
   const supported = typeof navigator.vibrate === 'function'
@@ -62,6 +63,7 @@ export function Settings({ dialog, value, onChange, saved }: Props) {
         </label>
         <small>{supported ? 'On send and tab change where supported. Off with reduced motion.' : 'Vibration unavailable in this browser.'}</small>
         {!saved && <small role="alert">Changes apply to this session only.</small>}
+        {children}
       </section>
     </dialog>
   )

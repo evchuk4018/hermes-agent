@@ -1,0 +1,26 @@
+.stalker-preview {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.stalker-network {
+  position: fixed;
+  pointer-events: none;
+  z-index: 12;
+  top: calc(23px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  font-size: 12px;
+  font-weight: 550;
+  color: #ddd;
+  background: #242424;
+  border-radius: 20px;
+}
+.stalker-network:not(:empty) { padding: 5px 9px; }
+[data-active-tab="agent"] + .stalker-network {
+  right: auto;
+  left: calc(65px + env(safe-area-inset-left));
+}
+.stalker-preview:has([data-drawer-open="true"], .activity[data-open="true"]) + .stalker-network {
+  visibility: hidden;
+}
+.stalker-install { font-size: 14px; color: #ccc; line-height: 1.45; }
+.stalker-install summary { cursor: pointer; line-height: 44px; color: #eee; }
+.stalker-install p { margin: 0 0 10px; }

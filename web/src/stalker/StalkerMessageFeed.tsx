@@ -1,3 +1,5 @@
+import { QuestionCard } from "./QuestionCard";
+import { TaskReference } from "./StalkerActivity";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Copy, Globe } from "lucide-react";
 import { StalkerRichText } from "./StalkerRichText";
@@ -8,6 +10,7 @@ export interface StalkerMessageFeedProps {
   messages: StalkerMessage[];
   threadId: string;
   label: string;
+  onChoose?: (id: string, index: number) => void;
 }
 
 const PROGRESS_LABELS: Record<"searching" | "reading", string> = {
@@ -96,6 +99,7 @@ export function StalkerMessageFeed({
   messages,
   threadId,
   label,
+  onChoose,
 }: StalkerMessageFeedProps) {
   return (
     <div
@@ -106,6 +110,7 @@ export function StalkerMessageFeed({
       aria-label={`${label} demo messages`}
     >
       {messages.map((message) => {
+        const question = threadId === "fixture-agent" && onChoose ? message.question : undefined;
         const isUser = message.role === "user";
         const attachments = message.attachments ?? [];
         const sources = message.sources ?? [];
@@ -200,40 +205,54 @@ export function StalkerMessageFeed({
               </details>
             )}
 
-            <div className="stalker-message-bubble">
-              {isUser ? (
-                <span className="stalker-message-text">{message.content}</span>
-              ) : (
-                <>
-                  {showLoading && (
-                    <span
-                      className="stalker-message-loading"
-                      role="status"
-                      aria-label="Generating reply"
-                    >
+            {!(threadId === "fixture-agent" && message.taskId === "agenda") && (
+              <div className="stalker-message-bubble">
+                {isUser ? (
+                  <span className="stalker-message-text">{message.content}</span>
+                ) : (
+                  <>
+                    {showLoading && (
                       <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  )}
-                  <StalkerRichText
-                    className="stalker-message-text stalker-richtext"
-                    content={message.content}
-                    flow={message.streamed === true}
-                  />
-                </>
-              )}
-            </div>
+                        className="stalker-message-loading"
+                        role="status"
+                        aria-label="Generating reply"
+                      >
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    )}
+                    <StalkerRichText
+                      className="stalker-message-text stalker-richtext"
+                      content={message.content}
+                      flow={message.streamed === true}
+                    />
+                  </>
+                )}
+              </div>
+            )}
 
+            {question && onChoose && (
+              <QuestionCard
+                prompt={question.prompt}
+                options={question.options}
+                selected={question.selected}
+                onChoose={index => {
+                  onChoose(message.id, index);
+                  return true;
+                }}
+              />
+            )}
+            {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
             {attachments.length > 0 && (
               <ul
                 className="stalker-message-attachments"

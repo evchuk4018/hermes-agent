@@ -1,3 +1,5 @@
+import { AGENT_KEY, saveLocal } from "./agent-storage";
+import { proposal } from "./activity";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StalkerComposer } from "./StalkerComposer";
@@ -25,7 +27,12 @@ const TAB_LABELS: Record<StalkerTab, string> = {
 };
 
 type SeedMessage = Pick<StalkerMessage, "role" | "content"> &
-  Pick<Partial<StalkerMessage>, "attachments">;
+  Pick<Partial<StalkerMessage>, "attachments" | "taskId" | "question">;
+
+const FORMAT_QUESTION = {
+  prompt: "How would you like everyone to share their projects?",
+  options: ["Quick demos", "Small groups", "A gallery walk"],
+};
 
 const AGENT_SEED: SeedMessage[] = [
   {
@@ -55,6 +62,7 @@ const AGENT_SEED: SeedMessage[] = [
     role: "assistant",
     content:
       "Try a “make one small useful thing” theme — for example, a personal one-page site or a tiny automations checklist. Give each person a starter template so beginners can finish, and leave an optional stretch step for anyone who moves faster.",
+    question: FORMAT_QUESTION,
   },
   {
     role: "user",
@@ -63,8 +71,8 @@ const AGENT_SEED: SeedMessage[] = [
   },
   {
     role: "assistant",
-    content:
-      "Yes — a ten-minute break halfway through gives everyone a reset. Put it right after the hands-on block, and keep snacks and water nearby so the pause feels effortless.",
+    content: proposal,
+    taskId: "agenda",
   },
 ];
 
@@ -106,6 +114,8 @@ export function createSeedMessages(tab: StalkerTab): StalkerMessage[] {
   const seeds = tab === "agent" ? AGENT_SEED : CHAT_SEED;
   return seeds.map((seed, index) => ({
     id: `${threadId}-msg-${index + 1}`,
+    taskId: seed.taskId,
+    question: seed.question,
     role: seed.role,
     content: seed.content,
     status: "completed",
@@ -196,7 +206,7 @@ function buildSyntheticReply(tab: StalkerTab, query: string): SyntheticReply {
   if (tab === "agent") {
     return {
       content:
-        "Local demo: I kept that synthetic and in memory only — no model or network call was made.",
+        "Local demo: this synthetic conversation stays in this browser — no model or network call was made.",
       demoKind,
     };
   }
@@ -223,7 +233,7 @@ export interface StalkerFixturePanelProps {
   tab: StalkerTab;
   active: boolean;
   onFocusChange: (tab: StalkerTab, focused: boolean) => void;
-  thread?: HistoryThread;
+  thread?: HistoryThread & { unread?: boolean };
   selectedChat?: boolean;
   onSnapshot?: (id: string, snapshot: Pick<HistoryThread, "messages" | "draft" | "attachments" | "modelId" | "scrollTop">) => void;
 }
@@ -235,9 +245,16 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   thread, selectedChat, onSnapshot,
 }: StalkerFixturePanelProps) {
   const threadId = thread?.id ?? `fixture-${tab}`;
-  const [messages, setMessages] = useState<StalkerMessage[]>(() =>
-    thread?.messages ?? createSeedMessages(tab),
-  );
+  const [messages, setMessages] = useState<StalkerMessage[]>(() => {
+    if (!thread) return createSeedMessages(tab);
+    // Attach the picker to the same bundled answer in older local demos.
+    return thread.messages.map(message =>
+      tab === "agent" && message.id === "fixture-agent-msg-4" &&
+      message.content === AGENT_SEED[3].content && !message.question
+        ? { ...message, question: FORMAT_QUESTION }
+        : message,
+    );
+  });
   const [value, setValue] = useState(thread?.draft ?? "");
   const [focused, setFocused] = useState(false);
   const [attachments, setAttachments] = useState<StalkerAttachment[]>(thread?.attachments ?? []);
@@ -269,14 +286,41 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   const nextMessageSeqRef = useRef(Math.max(messages.length,...messages.map(m=>Number(m.id.match(/-msg-(\d+)$/)?.[1]??0))));
   const nextAttachmentIdRef = useRef(1);
   const snapshotRef=useRef({messages, draft:value,attachments,modelId,scrollTop:thread?.scrollTop??null});
-  const publishSnapshot=()=>{
-    if(!onSnapshot)return;
-    onSnapshot(threadId,snapshotRef.current);
+  const [unread, setUnread] = useState(tab === "agent" && thread?.unread === true);
+  const pendingSave = useRef<number | null>(null);
+  const unreadRef = useRef(unread);
+  const saveAgent = () => {
+    pendingSave.current = null;
+    saveLocal(AGENT_KEY, {
+      id: "fixture-agent", title: "Agent", pinned: false, updatedAt: Date.now(),
+      ...snapshotRef.current, unread: unreadRef.current,
+      scrollTop: scrollRef.current?.scrollTop ?? snapshotRef.current.scrollTop,
+    });
   };
-  useEffect(()=>{
-    snapshotRef.current={...snapshotRef.current,messages,draft:value,attachments,modelId};
+  const publishSnapshot = () => {
+    if (tab === "agent") {
+      // Coalesce scroll and stream events. Flush the latest snapshot on reload.
+      if (pendingSave.current === null) pendingSave.current = window.setTimeout(saveAgent, 120);
+    } else onSnapshot?.(threadId, snapshotRef.current);
+  };
+  useEffect(() => {
+    if (tab !== "agent") return;
+    const flush = () => {
+      if (pendingSave.current !== null) window.clearTimeout(pendingSave.current);
+      saveAgent();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      if (pendingSave.current !== null) window.clearTimeout(pendingSave.current);
+      pendingSave.current = null;
+    };
+  }, [tab]);
+  useLayoutEffect(() => {
+    unreadRef.current = unread;
+    snapshotRef.current = { ...snapshotRef.current, messages, draft: value, attachments, modelId };
     publishSnapshot();
-  },[messages,value,attachments,modelId]);
+  }, [messages, value, attachments, modelId, unread]);
   useLayoutEffect(()=>{
     if(thread?.scrollTop!=null&&scrollRef.current){
       scrollRef.current.scrollTop=thread.scrollTop;
@@ -287,6 +331,29 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     }
   },[]);
 
+
+  // One local finding per Agent session, even if the user switches away.
+  const delivered = messages.some(message => message.id === "studio-finding");
+  const startedTyping = tab === "agent" && (!!value || messages.length > AGENT_SEED.length);
+  const [scheduled, setScheduled] = useState(false);
+  const canRead = () => {
+    const panel = scrollRef.current?.closest("[data-stalker-panel]");
+    return !!panel && !panel.closest("[inert]") && !document.hidden;
+  };
+  useEffect(() => {
+    if (startedTyping) setScheduled(true);
+  }, [startedTyping]);
+  useEffect(() => {
+    if (!scheduled || delivered) return;
+    const timer = window.setTimeout(() => {
+      setMessages(prev => [...prev, {
+        id: "studio-finding", taskId: "studio", role: "assistant", status: "completed",
+        content: "The east studio fits all eight participants. The west room only seats six, according to the demo room list.",
+      }]);
+      setUnread(!canRead() || !nearBottomRef.current);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [scheduled, delivered]);
 
   const clearTimers = () => {
     if (arrivalTimerRef.current !== null) {
@@ -675,6 +742,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     const nearBottom =
       element.scrollHeight - element.scrollTop - element.clientHeight < 64;
     nearBottomRef.current = nearBottom;
+    if (nearBottom && canRead()) setUnread(false);
     setAwayFromLatest(!nearBottom);
   };
 
@@ -700,6 +768,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     cancelJump();
     nearBottomRef.current = true;
     setAwayFromLatest(false);
+    setUnread(false);
     if (element.scrollHeight <= element.clientHeight) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
@@ -744,6 +813,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
       data-thread-id={threadId}
       data-tab={tab}
       data-active={active ? "true" : "false"}
+      data-unread={unread}
       data-status={status}
     >
       <div className="stalker-panel-scroll-region">
@@ -797,25 +867,34 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
 
             <StalkerMessageFeed
               messages={messages}
+              onChoose={(id, index) => {
+                setMessages(previous => previous.map(message => {
+                  const q = message.question;
+                  if (message.id !== id || !q || q.selected !== undefined || !q.options[index]) return message;
+                  return { ...message, question: { ...q, selected: index } };
+                }));
+              }}
               threadId={threadId}
               label={label}
             />
           </div>
         </div>
 
-        {awayFromLatest && (
+        {(awayFromLatest || unread) && (
           <button
             type="button"
             className="stalker-jump-to-latest"
             aria-label="Jump to latest"
             onClick={handleJumpToLatest}
           >
+            {unread && <span className="activity-unread">New update</span>}
             <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
 
       <StalkerComposer
+        placeholder={tab === "agent" ? "Message Agent" : undefined}
         value={value}
         onValueChange={setValue}
         onFocus={() => {

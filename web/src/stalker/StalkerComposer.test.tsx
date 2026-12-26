@@ -56,6 +56,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => root?.unmount());
   container?.remove();
+  localStorage.removeItem("stalker-agent-v1");
+  localStorage.removeItem("stalker-activity-v1");
   window.history.replaceState(
     null,
     "",

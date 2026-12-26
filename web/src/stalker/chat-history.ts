@@ -49,7 +49,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function isAttachment(value: unknown): value is StalkerAttachment {
+export function isAttachment(value: unknown): value is StalkerAttachment {
   if (!isRecord(value)) return false
   if (!isString(value.id) || !isString(value.name)) return false
   if (value.sizeBytes !== undefined && !isFiniteNumber(value.sizeBytes)) {
@@ -59,11 +59,26 @@ function isAttachment(value: unknown): value is StalkerAttachment {
   return true
 }
 
+export function isQuestion(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const { prompt, options, selected } = value
+  if (!isString(prompt) || !prompt.trim() || prompt.length > 1000) return false
+  if (!Array.isArray(options) || options.length < 2 || options.length > 5) return false
+  if (!options.every(option => isString(option) && option.trim() && option.length <= 160)) return false
+  if (new Set(options.map(option => option.trim().toLowerCase())).size !== options.length) return false
+  return selected === undefined ||
+    (isFiniteNumber(selected) && Number.isInteger(selected) && selected >= 0 && selected < options.length)
+}
+
 function isMessage(value: unknown): value is StalkerMessage {
   if (!isRecord(value)) return false
   if (!isString(value.id)) return false
   if (value.role !== 'user' && value.role !== 'assistant') return false
   if (!isString(value.content)) return false
+  if (value.question !== undefined && (
+    value.role !== 'assistant' || value.status !== 'completed' || value.taskId !== undefined ||
+    !value.content.trim() || !isQuestion(value.question)
+  )) return false
   if (
     value.status !== 'generating' &&
     value.status !== 'completed' &&
@@ -111,7 +126,7 @@ function normalizeMessage(message: StalkerMessage): StalkerMessage {
   return normalized
 }
 
-function parseThread(value: unknown): HistoryThread | null {
+export function parseThread(value: unknown): HistoryThread | null {
   if (!isRecord(value)) return null
   if (!isString(value.id) || value.id.length === 0) return null
   if (!isString(value.title)) return null
@@ -180,7 +195,7 @@ export function loadHistory(): HistoryState | null {
   for (const candidate of parsed.threads) {
     const thread = parseThread(candidate)
     if (!thread) return null
-    if (seen.has(thread.id)) return null
+    if (thread.id === "fixture-agent" || seen.has(thread.id)) return null
     seen.add(thread.id)
     threads.push(thread)
   }

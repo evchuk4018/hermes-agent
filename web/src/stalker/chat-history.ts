@@ -49,7 +49,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function isAttachment(value: unknown): value is StalkerAttachment {
+export function isAttachment(value: unknown): value is StalkerAttachment {
   if (!isRecord(value)) return false
   if (!isString(value.id) || !isString(value.name)) return false
   if (value.sizeBytes !== undefined && !isFiniteNumber(value.sizeBytes)) {
@@ -111,7 +111,7 @@ function normalizeMessage(message: StalkerMessage): StalkerMessage {
   return normalized
 }
 
-function parseThread(value: unknown): HistoryThread | null {
+export function parseThread(value: unknown): HistoryThread | null {
   if (!isRecord(value)) return null
   if (!isString(value.id) || value.id.length === 0) return null
   if (!isString(value.title)) return null
@@ -180,7 +180,7 @@ export function loadHistory(): HistoryState | null {
   for (const candidate of parsed.threads) {
     const thread = parseThread(candidate)
     if (!thread) return null
-    if (seen.has(thread.id)) return null
+    if (thread.id === "fixture-agent" || seen.has(thread.id)) return null
     seen.add(thread.id)
     threads.push(thread)
   }

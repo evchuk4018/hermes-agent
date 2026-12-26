@@ -1,3 +1,4 @@
+import { ACTIVITY_KEY, loadActivity, saveLocal, type Draft } from './agent-storage'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
@@ -17,9 +18,8 @@ import {
   Printer,
   X
 } from 'lucide-react'
-import { advance, createTasks, current, labels, transitions, type Action, type Task } from './activity'
+import { advance, current, labels, transitions, type Action, type Task } from './activity'
 import { StalkerComposer } from './StalkerComposer'
-import type { StalkerAttachment } from './types'
 import './stalker-activity.css'
 
 const icons: Record<string, typeof Activity> = {
@@ -72,7 +72,6 @@ export function AgentHeader() {
   return (
     <>
       <span className="agent-name">
-        <Mascot />
         Agent<small>Demo</small>
       </span>
       <button className="stalker-drawer-icon" aria-label="Open Activity" onClick={() => activity?.open()}>
@@ -135,10 +134,6 @@ function Actions({ task }: { task: Task }) {
   ) : (
     <small>Task finished. You can still add a note.</small>
   )
-}
-interface Draft {
-  text: string
-  files: StalkerAttachment[]
 }
 function Detail({
   task,
@@ -238,13 +233,17 @@ function Detail({
 }
 
 export function ActivityLayer({ children, active }: { children: ReactNode; active: boolean }) {
-  const [tasks, setTasks] = useState(() => createTasks())
+  const [initial] = useState(loadActivity)
+  const [tasks, setTasks] = useState(initial.tasks)
   const [visible, setVisible] = useState(false)
   const [selected, setSelected] = useState('')
   const [detail, setDetail] = useState(false)
   const [menu, setMenu] = useState(false)
   const [filter, setFilter] = useState(false)
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [drafts, setDrafts] = useState(initial.drafts)
+  useEffect(() => {
+    saveLocal(ACTIVITY_KEY, { tasks, drafts })
+  }, [tasks, drafts])
   const closeRef = useRef<HTMLButtonElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
@@ -290,6 +289,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
       <div style={{ display: 'contents' }} inert={visible}>
         {children}
       </div>
+      {active && <Mascot />}
       <section
         className="activity"
         role="dialog"
@@ -314,7 +314,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
             >
               <X />
             </button>
-            <Mascot />
+            <span />
             <button aria-label="Activity options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
               <Ellipsis />
             </button>

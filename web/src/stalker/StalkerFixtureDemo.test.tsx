@@ -21,6 +21,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => root?.unmount());
   container?.remove();
+  localStorage.removeItem("stalker-agent-v1");
+  localStorage.removeItem("stalker-activity-v1");
 });
 
 function isHiddenControl(el: Element): boolean {
@@ -297,5 +299,61 @@ describe("Agent activity", () => {
     await click(button("Back to Activity"));
     await click(button("Close Activity"));
     expect(textarea().value).toBe("Agent text");
+  });
+});
+
+describe("Agent and Activity reload", () => {
+  async function reload() {
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => root.unmount());
+    container.remove();
+    await render();
+  }
+
+  it("restores the separate drafts, task events and one unread finding behind Activity", async () => {
+    vi.useFakeTimers();
+    await render();
+    await typeInto(textarea(), "Agent draft");
+    await click(button("Open Activity"));
+    await click(container.querySelectorAll<HTMLButtonElement>(".activity-row")[8]);
+    await typeInto(textarea(), "Blue cover");
+    await click(button("Send message"));
+    await typeInto(textarea(), "Follow up");
+    await advance(6500);
+    expect(panel("agent").dataset.unread).toBe("true");
+    await reload();
+    await advance(7000);
+    expect(textarea().value).toBe("Agent draft");
+    expect(panel("agent").dataset.unread).toBe("true");
+    expect(panel("agent").querySelectorAll('[data-message-id="studio-finding"] .agent-reference')).toHaveLength(1);
+    expect(localStorage.getItem("stalker-chat-history-v1")).not.toContain("Agent draft");
+    await click(button("Open Activity"));
+    await click(container.querySelectorAll<HTMLButtonElement>(".activity-row")[8]);
+    expect(container.querySelector(".activity-status")?.textContent).toBe("Working");
+    expect(container.querySelector(".activity-progress")?.textContent).toContain("Blue cover");
+    expect(textarea().value).toBe("Follow up");
+  });
+
+  it("stops an interrupted Agent reply and removes its pending progress on reload", async () => {
+    vi.useFakeTimers();
+    await render();
+    await typeInto(textarea(), "search for workshop tips");
+    await click(button("Send message"));
+    expect(lastAssistant("agent").dataset.messageStatus).toBe("generating");
+    await reload();
+    expect(lastAssistant("agent").dataset.messageStatus).toBe("stopped");
+    expect(lastAssistant("agent").dataset.messageProgress).toBeUndefined();
+    expect(panel("agent").querySelector(".agent-reference")).toBeTruthy();
+  });
+
+  it("recovers from malformed storage without rendering untrusted task statuses", async () => {
+    localStorage.setItem("stalker-agent-v1", "{");
+    await render();
+    const state = JSON.parse(localStorage.getItem("stalker-activity-v1")!);
+    state.tasks[0].events[1].status = "unknown";
+    localStorage.setItem("stalker-activity-v1", JSON.stringify(state));
+    await reload();
+    expect(panel("agent").querySelector(".agent-reference")?.textContent).toContain("Needs approval");
+    expect(textarea().value).toBe("");
   });
 });

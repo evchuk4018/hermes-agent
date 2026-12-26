@@ -1,3 +1,4 @@
+import { loadAgent } from './agent-storage'
 import { ActivityLayer } from './StalkerActivity'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StalkerChatDrawer } from './StalkerChatDrawer'
@@ -58,6 +59,7 @@ function initialHistory(): HistoryState {
 export function StalkerComposerPreview() {
   const [activeTab, setActiveTab] = useState<StalkerTab>(readTabFromLocation)
   const [focusedTab, setFocusedTab] = useState<StalkerTab | null>(null)
+  const [agent] = useState(loadAgent)
   const [history, setHistory] = useState<HistoryState>(initialHistory)
   const shellRef = useRef<HTMLDivElement>(null)
   const latest = useRef(history)
@@ -172,6 +174,7 @@ export function StalkerComposerPreview() {
         <div className="stalker-preview-panels">
           <StalkerFixturePanel
             key="agent"
+            thread={agent}
             tab="agent"
             active={activeTab === 'agent'}
             onFocusChange={handleFocusChange}

@@ -1,3 +1,4 @@
+import { AGENT_KEY, saveLocal } from "./agent-storage";
 import { proposal } from "./activity";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -198,7 +199,7 @@ function buildSyntheticReply(tab: StalkerTab, query: string): SyntheticReply {
   if (tab === "agent") {
     return {
       content:
-        "Local demo: I kept that synthetic and in memory only — no model or network call was made.",
+        "Local demo: this synthetic conversation stays in this browser — no model or network call was made.",
       demoKind,
     };
   }
@@ -225,7 +226,7 @@ export interface StalkerFixturePanelProps {
   tab: StalkerTab;
   active: boolean;
   onFocusChange: (tab: StalkerTab, focused: boolean) => void;
-  thread?: HistoryThread;
+  thread?: HistoryThread & { unread?: boolean };
   selectedChat?: boolean;
   onSnapshot?: (id: string, snapshot: Pick<HistoryThread, "messages" | "draft" | "attachments" | "modelId" | "scrollTop">) => void;
 }
@@ -271,14 +272,41 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   const nextMessageSeqRef = useRef(Math.max(messages.length,...messages.map(m=>Number(m.id.match(/-msg-(\d+)$/)?.[1]??0))));
   const nextAttachmentIdRef = useRef(1);
   const snapshotRef=useRef({messages, draft:value,attachments,modelId,scrollTop:thread?.scrollTop??null});
-  const publishSnapshot=()=>{
-    if(!onSnapshot)return;
-    onSnapshot(threadId,snapshotRef.current);
+  const [unread, setUnread] = useState(tab === "agent" && thread?.unread === true);
+  const pendingSave = useRef<number | null>(null);
+  const unreadRef = useRef(unread);
+  const saveAgent = () => {
+    pendingSave.current = null;
+    saveLocal(AGENT_KEY, {
+      id: "fixture-agent", title: "Agent", pinned: false, updatedAt: Date.now(),
+      ...snapshotRef.current, unread: unreadRef.current,
+      scrollTop: scrollRef.current?.scrollTop ?? snapshotRef.current.scrollTop,
+    });
   };
-  useEffect(()=>{
-    snapshotRef.current={...snapshotRef.current,messages,draft:value,attachments,modelId};
+  const publishSnapshot = () => {
+    if (tab === "agent") {
+      // Coalesce scroll and stream events. Flush the latest snapshot on reload.
+      if (pendingSave.current === null) pendingSave.current = window.setTimeout(saveAgent, 120);
+    } else onSnapshot?.(threadId, snapshotRef.current);
+  };
+  useEffect(() => {
+    if (tab !== "agent") return;
+    const flush = () => {
+      if (pendingSave.current !== null) window.clearTimeout(pendingSave.current);
+      saveAgent();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      if (pendingSave.current !== null) window.clearTimeout(pendingSave.current);
+      pendingSave.current = null;
+    };
+  }, [tab]);
+  useLayoutEffect(() => {
+    unreadRef.current = unread;
+    snapshotRef.current = { ...snapshotRef.current, messages, draft: value, attachments, modelId };
     publishSnapshot();
-  },[messages,value,attachments,modelId]);
+  }, [messages, value, attachments, modelId, unread]);
   useLayoutEffect(()=>{
     if(thread?.scrollTop!=null&&scrollRef.current){
       scrollRef.current.scrollTop=thread.scrollTop;
@@ -291,23 +319,27 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
 
 
   // One local finding per Agent session, even if the user switches away.
-  const startedTyping = tab === "agent" && !!value;
+  const delivered = messages.some(message => message.id === "studio-finding");
+  const startedTyping = tab === "agent" && (!!value || messages.length > AGENT_SEED.length);
   const [scheduled, setScheduled] = useState(false);
-  const [unread, setUnread] = useState(false);
+  const canRead = () => {
+    const panel = scrollRef.current?.closest("[data-stalker-panel]");
+    return !!panel && !panel.closest("[inert]") && !document.hidden;
+  };
   useEffect(() => {
     if (startedTyping) setScheduled(true);
   }, [startedTyping]);
   useEffect(() => {
-    if (!scheduled) return;
+    if (!scheduled || delivered) return;
     const timer = window.setTimeout(() => {
       setMessages(prev => [...prev, {
         id: "studio-finding", taskId: "studio", role: "assistant", status: "completed",
         content: "The east studio fits all eight participants. The west room only seats six, according to the demo room list.",
       }]);
-      setUnread(!nearBottomRef.current);
+      setUnread(!canRead() || !nearBottomRef.current);
     }, 6000);
     return () => window.clearTimeout(timer);
-  }, [scheduled]);
+  }, [scheduled, delivered]);
 
   const clearTimers = () => {
     if (arrivalTimerRef.current !== null) {
@@ -696,7 +728,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     const nearBottom =
       element.scrollHeight - element.scrollTop - element.clientHeight < 64;
     nearBottomRef.current = nearBottom;
-    if (nearBottom) setUnread(false);
+    if (nearBottom && canRead()) setUnread(false);
     setAwayFromLatest(!nearBottom);
   };
 
@@ -767,6 +799,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
       data-thread-id={threadId}
       data-tab={tab}
       data-active={active ? "true" : "false"}
+      data-unread={unread}
       data-status={status}
     >
       <div className="stalker-panel-scroll-region">
@@ -826,7 +859,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
           </div>
         </div>
 
-        {awayFromLatest && (
+        {(awayFromLatest || unread) && (
           <button
             type="button"
             className="stalker-jump-to-latest"

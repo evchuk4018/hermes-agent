@@ -1,7 +1,7 @@
 import { QuestionCard } from "./QuestionCard";
 import { TaskReference } from "./StalkerActivity";
 import { memo, useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, File, FileImage, Table, FileText, Globe } from "lucide-react";
+import { Check, ChevronRight, Copy, File, FileImage, FileText, Globe } from "lucide-react";
 import { StalkerRichText } from "./StalkerRichText";
 import type { StalkerAttachment, StalkerMessage } from "./types";
 import "./stalker-message-feed.css";
@@ -53,16 +53,22 @@ function AttachmentCard({ file }: { file: StalkerAttachment }) {
     /csv|spreadsheet|excel/i.test(file.kind ?? "");
   const image = file.kind?.startsWith("image/") || /^(PNG|JPE?G|WEBP|GIF|HEIC)$/.test(ext ?? "");
   const text = file.kind?.startsWith("text/") || /^(TXT|PDF|DOCX?|MD)$/.test(ext ?? "");
-  const Glyph = sheet ? Table : image ? FileImage : text ? FileText : File;
+  const Glyph = image ? FileImage : text ? FileText : File;
   const type = ext ? ext + " File" : sheet ? "Spreadsheet" : image ? "Image" : text ? "Document" : "File";
+  const title = file.name.replace(/\.[a-z0-9]{1,10}$/i, "") || file.name;
   const meta = attachmentMeta(file);
   return (
     <li className="stalker-message-attachment" title={[file.name, meta].filter(Boolean).join(" · ")}>
       <span className="stalker-file-tile" data-sheet={sheet} aria-hidden="true">
-        <Glyph size={26} strokeWidth={1.85} />
+        {sheet ? (
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="1" y="2" width="18" height="16" rx="3" />
+            <path d="M7 2v16M1 8h18" />
+          </svg>
+        ) : <Glyph size={20} strokeWidth={1.85} />}
       </span>
       <span className="stalker-file-label">
-        <bdi className="stalker-message-attachment-name">{file.name}</bdi>
+        <bdi className="stalker-message-attachment-name">{title}</bdi>
         <span className="stalker-message-attachment-meta">
           {type}
           {meta && <span className="stalker-file-info"> · {meta}</span>}

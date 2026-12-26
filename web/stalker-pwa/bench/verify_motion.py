@@ -131,6 +131,9 @@ def exercise(browser, origin, width, height):
     bubble = msg.locator(".stalker-message-bubble").bounding_box()
     print("card", file, "bubble", bubble)
     assert file["height"] == 76 and abs(file["x"] + file["width"] - width + 20) < 1
+    assert file["width"] < 250, "Short attachment must not occupy the maximum width"
+    assert msg.locator(".stalker-message-attachment-name").inner_text() == "Sample-data"
+    assert "Sample-data.csv" in msg.locator(".stalker-message-attachment").get_attribute("title")
     assert abs(bubble["y"] - file["y"] - 80) < 1
     assert msg.locator(".stalker-file-tile").bounding_box()["width"] == 44
     field.set_input_files(
@@ -150,6 +153,10 @@ def exercise(browser, origin, width, height):
     p.wait_for_timeout(1500)
     assert msg.locator(".stalker-message-attachment").count() == 2
     assert not msg.locator(".stalker-message-bubble").count()
+    long_file, short_file = [card.bounding_box() for card in msg.locator(".stalker-message-attachment").all()]
+    assert long_file["width"] <= min(340, width - 40)
+    assert short_file["width"] < long_file["width"]
+    assert all(abs(card["x"] + card["width"] - width + 20) < 1 for card in [long_file, short_file])
     assert msg.locator(".stalker-message-attachment-name").first.evaluate(
         "e=>e.scrollWidth>e.clientWidth"
     )

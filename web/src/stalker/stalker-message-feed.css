@@ -288,55 +288,71 @@
   gap: 4px;
 }
 .stalker-message-attachments {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 4px;
-  width: min(97%, 520px);
+  width: 100%;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.stalker-message--assistant .stalker-message-attachments {
+  align-items: flex-start;
+}
 .stalker-message-attachment {
   box-sizing: border-box;
-  min-width: 0;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: min(340px, calc(100% - 10px));
+  margin: 0;
   padding: 16px;
   border-radius: 24px;
   background: #212121;
   color: #fff;
+  overflow: hidden;
 }
 .stalker-file-tile {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 13px;
+  border-radius: 12px;
   background: #414141;
 }
 .stalker-file-tile[data-sheet="true"] {
-  color: #46d88b;
+  color: #53b559;
 }
 .stalker-file-label {
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
 .stalker-message-attachment-name {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 17px;
-  font-weight: 650;
+  font-size: 17.5px;
+  font-weight: 700;
   line-height: 22px;
-  letter-spacing: -.02em;
+  letter-spacing: .15px;
+  color: #fff;
 }
 .stalker-message-attachment-meta {
   /* Keep the accessible detail inside this card's scroll container.
      Otherwise it can extend the outer shell below the viewport. */
   position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #aaa;
   font-size: 13px;
+  font-weight: 600;
   line-height: 17px;
 }
 .stalker-file-info {

@@ -178,7 +178,8 @@ describe("Stalker fixture rich demo", () => {
     expect(
       userMessage?.querySelector(".stalker-message-attachment-name")
         ?.textContent,
-    ).toBe("notes.txt");
+    ).toBe("notes");
+    expect(userMessage?.querySelector(".stalker-message-attachment")?.getAttribute("title")).toContain("notes.txt");
     expect(
       userMessage?.querySelector(".stalker-message-attachment-meta")
         ?.textContent,
@@ -460,7 +461,9 @@ describe("Polished Agent", () => {
     expect(sent.querySelector('[data-sheet="true"]')).toBeTruthy();
     expect(sent.textContent).toContain("CSV File");
     expect(sent.textContent).toContain("text/csv");
-    expect(sent.textContent).toContain(files[1].name);
+    expect(sent.textContent).toContain("A long synthetic filename for another document");
+    expect(sent.querySelectorAll(".stalker-message-attachment")[1].getAttribute("title")).toContain(files[1].name);
+    expect(sent.querySelector(".stalker-message-attachment-name")?.textContent).toBe("Sample-data");
     expect(sent.textContent).not.toContain("remove.txt");
   });
 

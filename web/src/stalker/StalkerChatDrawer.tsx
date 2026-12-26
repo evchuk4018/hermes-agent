@@ -1,5 +1,4 @@
 import { interruptSpeech } from './speech'
-import { AgentHeader } from './StalkerActivity'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Menu, Settings, Search, SquarePen, X, MessageCircle, ChevronLeft } from 'lucide-react'
 import type { StalkerTab } from './types'
@@ -31,6 +30,7 @@ interface Drag {
   x: number
   y: number
   start: number
+  width: number
   originX: number
   previousX: number
   previousTime: number
@@ -69,6 +69,8 @@ export function StalkerChatDrawer({
   const [deleting, setDeleting] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLElement>(null)
+  const glass = useRef<HTMLDivElement>(null)
+  const foreground = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLButtonElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -99,11 +101,16 @@ export function StalkerChatDrawer({
   }
   const actual = enabled && open
 
-  // Only one CSS custom property changes during drag/settling. The whole chat
-  // tree remains mounted and doesn't re-render for every pointer or RAF event.
+  // Keep the spring off the inherited styles of the conversation. Fade in
+  // one fixed glass layer and let the content trail it by a quarter turn.
   function paint(value: number) {
     position.current = clamp(value)
-    root.current?.style.setProperty('--drawer-progress', String(position.current))
+    const progress = clamp((position.current - .25) / .65)
+    if (glass.current) glass.current.style.opacity = String(clamp(position.current / .65))
+    if (foreground.current) {
+      foreground.current.style.opacity = String(progress)
+      foreground.current.style.transform = progress === 1 ? 'none' : 'translateX(' + ((progress - 1) * 56) + 'px)'
+    }
   }
   function stopAnimation() {
     if (frame.current !== null) cancelAnimationFrame(frame.current)
@@ -161,6 +168,7 @@ export function StalkerChatDrawer({
   useEffect(() => {
     if (!enabled) {
       target.current = 0
+      gesture.current?.abort()
       drag.current = null
       root.current?.removeAttribute('data-dragging')
       setOpen(false)
@@ -181,6 +189,11 @@ export function StalkerChatDrawer({
     focusOnOpen.current = false
     return () => window.removeEventListener('keydown', handler)
   }, [actual])
+  // Chrome can swallow the next tap as a fling-cancel after a horizontal
+  // swipe. Only claim touchmove after direction lock. Leave native vertical
+  // scrolling alone and avoid a non-passive listener on ordinary feed touches.
+  const gesture = useRef<AbortController | null>(null)
+  useEffect(() => () => gesture.current?.abort(), [])
   function pointerDown(e: PointerEvent<HTMLDivElement>) {
     if (!enabled || e.pointerType !== 'touch' || !e.isPrimary) return
     const el = e.target as HTMLElement
@@ -192,10 +205,16 @@ export function StalkerChatDrawer({
       return
     const x = e.clientX - (root.current?.getBoundingClientRect().left ?? 0)
     if (position.current < 0.015 && x > 24) return
+    gesture.current?.abort()
+    gesture.current = new AbortController()
+    e.currentTarget.addEventListener('touchmove', event => {
+      if (drag.current?.locked && event.cancelable) event.preventDefault()
+    }, { passive: false, signal: gesture.current.signal })
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
+      width: pane.current?.offsetWidth || 320,
       start: position.current,
       originX: e.clientX,
       previousX: e.clientX,
@@ -212,7 +231,7 @@ export function StalkerChatDrawer({
       dy = e.clientY - d.y
     const now = performance.now()
     const elapsed = Math.max(1, now - d.previousTime)
-    const width = pane.current?.offsetWidth || 320
+    const width = d.width
     const instant = ((e.clientX - d.previousX) / width) * (1000 / elapsed)
     // A time-weighted low-pass on recent samples, not average velocity over
     // the whole gesture. Slow drags followed by a flick still flick naturally.
@@ -222,11 +241,13 @@ export function StalkerChatDrawer({
     d.previousTime = now
     if (!d.locked) {
       if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) {
+        gesture.current?.abort()
         drag.current = null
         return
       }
       if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(dy) * 1.15) return
       if ((position.current < 0.001 && dx < 0) || (position.current > 0.999 && dx > 0)) {
+        gesture.current?.abort()
         drag.current = null
         return
       }
@@ -247,6 +268,7 @@ export function StalkerChatDrawer({
     cancelHold()
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
+    gesture.current?.abort()
     drag.current = null
     if (!d.locked) {
       // A long press inserts action buttons under the finger. Some touch
@@ -402,7 +424,7 @@ export function StalkerChatDrawer({
       }}
     >
       <aside className="stalker-drawer" ref={pane} aria-label="Chat history" aria-hidden={!actual} inert={!actual} data-searching={searching}>
-        <div className="stalker-drawer-content">
+        <div ref={foreground} className="stalker-drawer-content">
           {searching ? (
             <div className="stalker-drawer-search">
               <button aria-label="Back from chat search" onClick={stopSearch}><ChevronLeft size={22}/></button>
@@ -473,12 +495,13 @@ export function StalkerChatDrawer({
             >
               <Menu size={21} />
             </button>
-            {activeTab === 'agent' ? <AgentHeader /> : <span>Chat</span>}
+            {activeTab === 'chat' && <span>Chat</span>}
           </header>
         )}
         {children}
       </div>
       <div
+        ref={glass}
         className="stalker-drawer-shade"
         aria-hidden="true"
         onClick={() => {

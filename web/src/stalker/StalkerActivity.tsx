@@ -1,7 +1,8 @@
+import { Mascot } from './Mascot'
 import { Pulse } from './preferences'
 import { interruptSpeech } from './speech'
 import { ACTIVITY_KEY, loadActivity, saveLocal, type Draft } from './agent-storage'
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   BookOpen,
@@ -46,66 +47,12 @@ function Icon({ task }: { task: Task }) {
     </span>
   )
 }
-function Mascot() {
-  const id = useId()
-  return (
-    <svg className="activity-frog" viewBox="0 0 140 120" aria-hidden>
-      <defs>
-        <radialGradient id={id + 'lime'} cx="47%" cy="44%" r="63%">
-          <stop stopColor="#b8da0e" />
-          <stop offset=".65" stopColor="#b1d10b" />
-          <stop offset=".9" stopColor="#a3bf09" />
-          <stop offset="1" stopColor="#98b508" />
-        </radialGradient>
-        <radialGradient id={id + 'light'}>
-          <stop stopColor="#fffedb" stopOpacity=".74" />
-          <stop offset="1" stopColor="#fffedb" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={id + 'silk'} x2="0" y2="1">
-          <stop stopColor="#29282b" />
-          <stop offset="1" stopColor="#161518" />
-        </linearGradient>
-      </defs>
-      <path
-        fill={`url(#${id}lime)`}
-        d="M19 34C15 8 39 -3 55 12C60 17 63 22 70 22S80 16 85 11C101 -3 124 10 120 32C118 43 133 44 133 66C133 92 112 108 90 108H48C22 108 6 88 6 67C6 47 20 45 19 34Z"
-      />
-      <g fill={`url(#${id}light)`}>
-        <ellipse cx="30" cy="15" rx="13" ry="9" transform="rotate(-34 30 15)" />
-        <ellipse cx="81" cy="25" rx="13" ry="10" />
-        <ellipse cx="44" cy="47" rx="34" ry="10" transform="rotate(-11 44 47)" opacity=".65" />
-        <ellipse cx="30" cy="48" rx="13" ry="6" transform="rotate(23 30 48)" opacity=".55" />
-      </g>
-      <circle cx="40" cy="26.5" r="10.8" fill="#ffffed" />
-      <circle cx="42" cy="26.5" r="9" fill="#161618" />
-      <circle cx="99" cy="26.5" r="16" fill="#ffffe8" />
-      <circle cx="96.5" cy="26.5" r="9" fill="#181818" />
-      <g fill="none" stroke="#202013" strokeWidth="3.8">
-        <circle cx="99" cy="26.5" r="14" />
-        <path d="M112 32C115 47 120 53 134 56" strokeLinecap="round" />
-      </g>
-      <path
-        fill={`url(#${id}silk)`}
-        d="M69 101Q70 99 74 97L94 89Q101 87 101 94V111Q101 117 95 115L74 107Q70 106 69 103Q68 106 64 107L44 115Q37 117 37 111V94Q37 87 44 89L64 97Q68 98 69 101Z"
-      />
-      <circle cx="69" cy="102" r="2.5" fill="#19191b" />
-    </svg>
-  )
-}
 interface ActivityState {
   tasks: Task[]
   open: (id?: string) => void
   change: (id: string, action: Action | 'Reply', text?: string) => void
 }
 const Context = createContext<ActivityState | null>(null)
-export function AgentHeader() {
-  const activity = useContext(Context)
-  return (
-    <button className="stalker-drawer-icon" aria-label="Open Activity" onClick={() => activity?.open()}>
-      <Activity size={21} />
-    </button>
-  )
-}
 export function TaskReference({ id }: { id: string }) {
   const activity = useContext(Context)
   const task = activity?.tasks.find(t => t.id === id)
@@ -352,7 +299,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
           <span className="agent-name">
             Agent<small>Demo</small>
           </span>
-          <Mascot />
+          <Mascot active={!visible} open={() => open()} />
         </>
       )}
       <section

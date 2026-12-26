@@ -204,8 +204,8 @@ body {
   }
 }
 
-.stalker-preview .stalker-message--user .stalker-message-bubble {
-  animation: stalker-user-bubble-in 230ms cubic-bezier(.18,.85,.25,1) both;
+.stalker-preview .stalker-message--user {
+  animation: stalker-user-bubble-in 230ms cubic-bezier(.18,.85,.25,1) backwards;
   transform-origin: bottom right;
 }
 
@@ -225,7 +225,7 @@ body {
     transition: none;
   }
 
-  .stalker-preview .stalker-message--user .stalker-message-bubble {
+  .stalker-preview .stalker-message--user {
     animation: none;
   }
 }

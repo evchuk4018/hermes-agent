@@ -95,7 +95,7 @@ export function StalkerComposer({
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!active || !el) return;
 
     const resize = () => {
       el.style.height = "auto";
@@ -116,7 +116,7 @@ export function StalkerComposer({
     resize();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [value, expanded]);
+  }, [active, value, expanded]);
 
   useEffect(() => {
     if (!busy) submitLockRef.current = false;

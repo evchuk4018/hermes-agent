@@ -1,3 +1,5 @@
+import { useDictation } from "./use-dictation";
+import { VoiceBar } from "./VoiceBar";
 import {
   useEffect,
   useRef,
@@ -48,6 +50,7 @@ export function StalkerComposer({
   models = [],
   selectedModelId,
   onModelSelect,
+  active = true,
   voiceState = "idle",
   onVoiceStart,
   onVoiceCancel,
@@ -69,11 +72,13 @@ export function StalkerComposer({
   const keyboardInset = useStalkerKeyboardInset();
 
   const busy = status === "sending" || status === "generating";
+  const voice = useDictation(textareaRef, active && !busy, onValueChange);
   const listening = voiceState === "listening";
   const hasText = value.trim().length > 0;
   const canSend =
-    !busy && !listening && (hasText || attachments.length > 0);
+    !busy && !listening && !voice.state && (hasText || attachments.length > 0);
   const expanded =
+    !!voice.state ||
     focused ||
     hasText ||
     attachments.length > 0 ||
@@ -139,6 +144,8 @@ export function StalkerComposer({
   };
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    if (voice.state) return;
+    voice.dismiss();
     onValueChange(event.target.value);
   };
 
@@ -203,7 +210,8 @@ export function StalkerComposer({
       type="button"
       className="stalker-icon-button"
       aria-label="Start voice input"
-      onClick={() => onVoiceStart?.()}
+      title="Browser dictation may send audio to a speech service"
+      onClick={onVoiceStart ?? voice.start}
       onPointerDown={keepTextareaFocus}
       onMouseDown={keepTextareaFocus}
       disabled={busy}
@@ -243,7 +251,7 @@ export function StalkerComposer({
       type="button"
       className="stalker-send-button"
       aria-label="Send message"
-      onClick={attemptSend}
+      onClick={e => { if (!e.detail || !voice.ignoreTap()) attemptSend(); }}
       onPointerDown={keepTextareaFocus}
       onMouseDown={keepTextareaFocus}
       disabled={!canSend}
@@ -257,6 +265,13 @@ export function StalkerComposer({
       className={`stalker-composer${className ? ` ${className}` : ""}`}
       data-expanded={expanded ? "true" : "false"}
       data-status={status}
+      data-voice={!!voice.state}
+      onKeyDown={e => {
+        if (voice.state && e.key === "Escape") {
+          e.stopPropagation();
+          voice.cancel();
+        }
+      }}
       style={dockStyle}
     >
       <form
@@ -274,141 +289,154 @@ export function StalkerComposer({
           onChange={handleFileChange}
         />
 
-        {attachments.length > 0 && (
-          <ul className="stalker-attachments" aria-label="Attachments">
-            {attachments.map((attachment) => (
-              <li key={attachment.id} className="stalker-attachment-chip">
-                <span className="stalker-attachment-name" title={attachment.name}>
-                  {attachment.name}
-                </span>
-                <button
-                  type="button"
-                  className="stalker-attachment-remove"
-                  aria-label={`Remove attachment ${attachment.name}`}
-                  onClick={() => onRemoveAttachment?.(attachment.id)}
-                  onPointerDown={keepTextareaFocus}
-                  onMouseDown={keepTextareaFocus}
-                  disabled={busy}
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+        {voice.error && (
+          <div className="stalker-voice-error" role="alert">
+            {voice.error}
+            <button type="button" aria-label="Dismiss voice error" onClick={voice.dismiss}><X size={18}/></button>
+          </div>
         )}
-
-        <div className="stalker-row-main">
-          <div
-            className="stalker-main-side stalker-main-left"
-            aria-hidden={expanded ? "true" : undefined}
-            inert={expanded ? true : undefined}
-          >
-            {attachButton}
-          </div>
-          <textarea
-            key="textarea"
-            ref={textareaRef}
-            className="stalker-textarea"
-            aria-label="Message"
-            placeholder={placeholder}
-            rows={1}
-            value={value}
-            onChange={handleChange}
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            onKeyDown={handleKeyDown}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              composingRef.current = false;
-            }}
-            autoCapitalize="sentences"
-            autoCorrect="on"
-            spellCheck
-            enterKeyHint="enter"
-          />
-          <div
-            className="stalker-main-side stalker-main-right"
-            aria-hidden={expanded ? "true" : undefined}
-            inert={expanded ? true : undefined}
-          >
-            {micButton}
-            {busy && !expanded && stopButton}
-          </div>
-        </div>
-
-        <div
-          className="stalker-actions"
-          aria-hidden={expanded ? undefined : "true"}
-          inert={expanded ? undefined : true}
-        >
-          <div className="stalker-actions-clip">
-            <div className="stalker-row-actions">
-              <div className="stalker-actions-left">
-                {attachButton}
-                {listening ? (
-                  <div
-                    className="stalker-listening-pill"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span
-                      className="stalker-listening-dot"
-                      aria-hidden="true"
-                    />
-                    Listening…
-                  </div>
-                ) : (
-                  models.length > 0 && (
-                    <div
-                      className="stalker-model-pill"
-                      title={selectedModelTitle || undefined}
+        <div className="stalker-compose-body">
+          <div className="stalker-compose-content">
+            {attachments.length > 0 && (
+              <ul className="stalker-attachments" aria-label="Attachments">
+                {attachments.map((attachment) => (
+                  <li key={attachment.id} className="stalker-attachment-chip">
+                    <span className="stalker-attachment-name" title={attachment.name}>
+                      {attachment.name}
+                    </span>
+                    <button
+                      type="button"
+                      className="stalker-attachment-remove"
+                      aria-label={`Remove attachment ${attachment.name}`}
+                      onClick={() => onRemoveAttachment?.(attachment.id)}
+                      onPointerDown={keepTextareaFocus}
+                      onMouseDown={keepTextareaFocus}
+                      disabled={busy || !!voice.state}
                     >
-                      <span
-                        className="stalker-model-label"
-                        aria-hidden="true"
-                        title={selectedModelTitle || undefined}
-                      >
-                        {selectedModelLabel}
-                      </span>
-                      <select
-                        className="stalker-model-select"
-                        aria-label="Provider and model"
-                        title={selectedModelTitle || undefined}
-                        value={selectedModel}
-                        onChange={(event) =>
-                          onModelSelect?.(event.target.value)
-                        }
-                        disabled={busy}
-                      >
-                        {models.map((model) => (
-                          <option key={model.id} value={model.id}>
-                            {formatModelOptionLabel(model)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )
-                )}
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="stalker-row-main">
+              <div
+                className="stalker-main-side stalker-main-left"
+                aria-hidden={expanded ? "true" : undefined}
+                inert={expanded ? true : undefined}
+              >
+                {attachButton}
               </div>
-              <div className="stalker-actions-right">
-                {listening
-                  ? cancelVoiceButton
-                  : busy
-                    ? stopButton
-                    : (
-                        <>
-                          {micButton}
-                          {canSend && sendButton}
-                        </>
-                      )}
+              <textarea
+                key="textarea"
+                ref={textareaRef}
+                className="stalker-textarea"
+                aria-label="Message"
+                aria-readonly={!!voice.state}
+                tabIndex={voice.state ? -1 : undefined}
+                onBeforeInput={e => { if (voice.state) e.preventDefault(); }}
+                placeholder={placeholder}
+                rows={1}
+                value={value}
+                onChange={handleChange}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+                onKeyDown={handleKeyDown}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                }}
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                spellCheck
+                enterKeyHint="enter"
+              />
+              <div
+                className="stalker-main-side stalker-main-right"
+                aria-hidden={expanded ? "true" : undefined}
+                inert={expanded ? true : undefined}
+              >
+                {micButton}
+                {busy && !expanded && stopButton}
+              </div>
+            </div>
+
+            <div
+              className="stalker-actions"
+              aria-hidden={expanded && !voice.state ? undefined : "true"}
+              inert={expanded && !voice.state ? undefined : true}
+            >
+              <div className="stalker-actions-clip">
+                <div className="stalker-row-actions">
+                  <div className="stalker-actions-left">
+                    {attachButton}
+                    {listening ? (
+                      <div
+                        className="stalker-listening-pill"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span
+                          className="stalker-listening-dot"
+                          aria-hidden="true"
+                        />
+                        Listening…
+                      </div>
+                    ) : (
+                      models.length > 0 && (
+                        <div
+                          className="stalker-model-pill"
+                          title={selectedModelTitle || undefined}
+                        >
+                          <span
+                            className="stalker-model-label"
+                            aria-hidden="true"
+                            title={selectedModelTitle || undefined}
+                          >
+                            {selectedModelLabel}
+                          </span>
+                          <select
+                            className="stalker-model-select"
+                            aria-label="Provider and model"
+                            title={selectedModelTitle || undefined}
+                            value={selectedModel}
+                            onChange={(event) =>
+                              onModelSelect?.(event.target.value)
+                            }
+                            disabled={busy}
+                          >
+                            {models.map((model) => (
+                              <option key={model.id} value={model.id}>
+                                {formatModelOptionLabel(model)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )
+                    )}
+                  </div>
+                  <div className="stalker-actions-right">
+                    {listening
+                      ? cancelVoiceButton
+                      : busy
+                        ? stopButton
+                        : (
+                            <>
+                              {micButton}
+                              {canSend && sendButton}
+                            </>
+                          )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-
-        {status === "error" && (
+        {voice.state && <VoiceBar state={voice.state} cancel={voice.cancel} stop={voice.stop}/>}
+        {status === "error" && !voice.state && (
           <div className="stalker-error" role="alert">
             <span className="stalker-error-text">
               {errorMessage || "Could not send message."}

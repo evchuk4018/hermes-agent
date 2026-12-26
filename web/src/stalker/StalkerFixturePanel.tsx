@@ -1,6 +1,7 @@
+import { Pulse } from "./preferences";
 import { AGENT_KEY, saveLocal } from "./agent-storage";
 import { proposal } from "./activity";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StalkerComposer } from "./StalkerComposer";
 import { StalkerMessageFeed } from "./StalkerMessageFeed";
@@ -13,7 +14,6 @@ import type {
   StalkerSendPayload,
   StalkerSource,
   StalkerTab,
-  StalkerVoiceState,
 } from "./types";
 
 const FIXTURE_MODELS: StalkerModelOption[] = [
@@ -259,7 +259,6 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
   const [focused, setFocused] = useState(false);
   const [attachments, setAttachments] = useState<StalkerAttachment[]>(thread?.attachments ?? []);
   const [modelId, setModelId] = useState(thread?.modelId ?? FIXTURE_MODELS[0].id);
-  const [voiceState, setVoiceState] = useState<StalkerVoiceState>("idle");
   const [status, setStatus] = useState<StalkerComposerStatus>("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [failNext, setFailNext] = useState(false);
@@ -610,6 +609,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     }
   };
 
+  const pulse = useContext(Pulse);
   const handleSend = (payload: StalkerSendPayload) => {
     if (status === "generating") return;
     const activeElement = document.activeElement;
@@ -618,10 +618,10 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     onFocusChange(tab, false);
     const shouldFail = failNext;
     if (shouldFail) setFailNext(false);
+    else pulse?.();
     setLastSend(payload);
     setValue("");
     setAttachments([]);
-    setVoiceState("idle");
     const userId = `${threadId}-msg-${++nextMessageSeqRef.current}`;
     const assistantId = `${threadId}-msg-${++nextMessageSeqRef.current}`;
     const turn: ActiveTurn = { userId, assistantId, payload };
@@ -674,6 +674,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     if (!turn) return;
     const shouldFail = failNext;
     if (shouldFail) setFailNext(false);
+    else pulse?.();
     runGeneration(turn, shouldFail, "Retrying mock send (demo).");
   };
 
@@ -718,16 +719,6 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
       previous.filter((attachment) => attachment.id !== attachmentId),
     );
     setNotice("Removed fixture attachment.");
-  };
-
-  const handleVoiceStart = () => {
-    setVoiceState("listening");
-    setNotice("Mock listening started — no speech backend.");
-  };
-
-  const handleVoiceCancel = () => {
-    setVoiceState("idle");
-    setNotice("Mock listening cancelled — draft unchanged.");
   };
 
   const handleScroll = () => {
@@ -833,15 +824,13 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
               aria-label={`${label} demo fixture`}
             >
               <p className="stalker-fixture-note">
-                Demo {label} fixture · synthetic and local — no network or model
-                calls.
+                Demo {label} fixture · local replies. Browser dictation may send audio to a speech service.
               </p>
               <details className="stalker-fixture-details">
                 <summary>Fixture details</summary>
                 <p className="stalker-fixture-status" aria-live="polite">
                   Demo state: <strong>{status}</strong>
                   {focused ? " · focused" : ""}
-                  {voiceState === "listening" ? " · listening (mock)" : ""}
                   {attachments.length > 0
                     ? ` · ${attachments.length} fixture attachment${attachments.length === 1 ? "" : "s"}`
                     : ""}
@@ -894,6 +883,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
       </div>
 
       <StalkerComposer
+        active={active}
         placeholder={tab === "agent" ? "Message Agent" : undefined}
         value={value}
         onValueChange={setValue}
@@ -911,9 +901,6 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
         models={FIXTURE_MODELS}
         selectedModelId={modelId}
         onModelSelect={setModelId}
-        voiceState={voiceState}
-        onVoiceStart={handleVoiceStart}
-        onVoiceCancel={handleVoiceCancel}
         status={status}
         errorMessage={errorMessage}
         onSend={handleSend}

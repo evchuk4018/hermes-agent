@@ -66,6 +66,7 @@ export interface StalkerComposerProps {
   models?: StalkerModelOption[];
   selectedModelId?: string;
   onModelSelect?: (modelId: string) => void;
+  active?: boolean;
   voiceState?: StalkerVoiceState;
   onVoiceStart?: () => void;
   onVoiceCancel?: () => void;

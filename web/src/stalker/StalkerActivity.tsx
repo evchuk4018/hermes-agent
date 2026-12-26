@@ -1,3 +1,5 @@
+import { Pulse } from './preferences'
+import { interruptSpeech } from './speech'
 import { ACTIVITY_KEY, loadActivity, saveLocal, type Draft } from './agent-storage'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -185,12 +187,11 @@ function Detail({
   update: (d: Draft) => void
 }) {
   const { change } = useContext(Context)!
-  const [listening, setListening] = useState(false)
+  const pulse = useContext(Pulse)
   const [menu, setMenu] = useState(false)
   useEffect(() => {
     if (!active) {
       setMenu(false)
-      setListening(false)
     }
   }, [active])
   const scroll = useRef<HTMLDivElement>(null)
@@ -275,12 +276,11 @@ function Detail({
           })
         }
         onRemoveAttachment={id => update({ ...draft, files: draft.files.filter(f => f.id !== id) })}
-        voiceState={listening ? 'listening' : 'idle'}
-        onVoiceStart={() => setListening(true)}
-        onVoiceCancel={() => setListening(false)}
+        active={active}
         onSend={({ text, attachments }) => {
           const content = [text, ...attachments.map(a => 'Demo attachment · ' + a.name)].join('\n')
           if (!content.trim()) return
+          pulse?.()
           change(task.id, 'Reply', content)
           update({ text: '', files: [] })
         }}
@@ -307,6 +307,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
   const rows = useRef<HTMLDivElement>(null)
   const task = tasks.find(t => t.id === selected)
   function open(id?: string) {
+    interruptSpeech()
     if (!visible) trigger.current = document.activeElement as HTMLElement
     if (id) setSelected(id)
     setDetail(!!id)
@@ -424,7 +425,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
           </header>
           {task && (
             <Detail
-              active={detail}
+              active={active && visible && detail}
               key={task.id}
               task={task}
               draft={drafts[selected] ?? { text: '', files: [] }}

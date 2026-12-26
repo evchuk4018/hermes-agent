@@ -1,3 +1,5 @@
+import { Settings } from './Settings'
+import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
 import { loadAgent } from './agent-storage'
 import { ActivityLayer } from './StalkerActivity'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -57,6 +59,11 @@ function initialHistory(): HistoryState {
   }
 }
 export function StalkerComposerPreview() {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [preferences, setPreferences] = useState(readPreferences)
+  const [saved, setSaved] = useState(true)
+  const [pulse] = useState(createPulse)
+  const feedback = preferences.haptics ? pulse : undefined
   const [activeTab, setActiveTab] = useState<StalkerTab>(readTabFromLocation)
   const [focusedTab, setFocusedTab] = useState<StalkerTab | null>(null)
   const [agent] = useState(loadAgent)
@@ -96,6 +103,7 @@ export function StalkerComposerPreview() {
   }, [])
   function handleSelectTab(tab: StalkerTab) {
     if (tab === activeTab) return
+    feedback?.()
     setActiveTab(tab)
     const hash = '#' + tab
     if (window.location.hash !== hash) window.history.pushState({ stalkerTab: tab }, '', hash)
@@ -152,14 +160,21 @@ export function StalkerComposerPreview() {
     })
   }
   return (
+    <Pulse.Provider value={feedback}>
     <div
       ref={shellRef}
+      style={theme(preferences.accent)}
       className="stalker-preview"
       data-suppress-nav={navSuppressed ? 'true' : 'false'}
       data-active-tab={activeTab}
     >
+      <Settings dialog={dialog} value={preferences} saved={saved} onChange={next => {
+        setPreferences(next)
+        setSaved(savePreferences(next))
+      }}/>
       <ActivityLayer active={activeTab === 'agent'}>
       <StalkerChatDrawer
+        onSettings={() => dialog.current?.showModal()}
         enabled
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -195,5 +210,6 @@ export function StalkerComposerPreview() {
       </StalkerChatDrawer>
       </ActivityLayer>
     </div>
+    </Pulse.Provider>
   )
 }

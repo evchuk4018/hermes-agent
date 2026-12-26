@@ -1,6 +1,7 @@
+import { interruptSpeech } from './speech'
 import { AgentHeader } from './StalkerActivity'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { Menu, Search, SquarePen, X, MessageCircle, ChevronLeft } from 'lucide-react'
+import { Menu, Settings, Search, SquarePen, X, MessageCircle, ChevronLeft } from 'lucide-react'
 import type { StalkerTab } from './types'
 import './stalker-drawer.css'
 
@@ -12,6 +13,7 @@ export interface DrawerThread {
   pinned: boolean
 }
 interface Props {
+  onSettings: () => void
   enabled: boolean
   activeTab: StalkerTab
   onSelectTab: (tab: StalkerTab) => void
@@ -45,6 +47,7 @@ function MenuFrog({ size = 24 }: { size?: number }) {
 }
 
 export function StalkerChatDrawer({
+  onSettings,
   enabled,
   activeTab,
   onSelectTab,
@@ -125,6 +128,7 @@ export function StalkerChatDrawer({
     stopAnimation()
     const from = position.current
     target.current = next
+    if (next === 1) interruptSpeech()
     setOpen(next === 1)
     root.current?.removeAttribute('data-dragging')
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || Math.abs(next - from) < 0.001) {
@@ -442,6 +446,7 @@ export function StalkerChatDrawer({
               <SquarePen size={21} strokeWidth={2.3}/><span>New</span>
             </button>
             <div className="stalker-drawer-footer-tools">
+              <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={onSettings}><Settings size={22}/></button>
               <button className="stalker-drawer-icon" aria-label="Search chats" onClick={startSearch}><Search size={23}/></button>
               <button className="stalker-drawer-close" aria-label="Close chat history" ref={close} onClick={e => {
                 dismiss()

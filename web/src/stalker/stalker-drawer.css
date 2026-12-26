@@ -34,7 +34,7 @@
   pointer-events: none;
   opacity: var(--drawer-glass-p);
   background:
-    radial-gradient(ellipse at 35% 42%, rgba(var(--stalker-theme-accent-rgb, 233, 120, 169), .085), transparent 49%),
+    radial-gradient(ellipse at 35% 42%, rgba(var(--stalker-theme-accent-rgb), .085), transparent 49%),
     linear-gradient(90deg, rgba(31,31,31,.74) 0%, rgba(26,26,26,.68) 43%, rgba(12,12,12,.85) 74%, rgba(0,0,0,.97) 100%);
   -webkit-backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
   backdrop-filter: blur(calc(24px * var(--drawer-glass-p))) brightness(calc(1 - .30 * var(--drawer-glass-p))) saturate(.85);
@@ -80,7 +80,7 @@
 }
 .stalker-drawer button:focus-visible,
 .stalker-chat-header button:focus-visible {
-  outline: 2px solid var(--stalker-theme-accent, #e978a9);
+  outline: 2px solid var(--stalker-theme-accent);
   outline-offset: 2px;
 }
 .stalker-drawer button,
@@ -320,8 +320,9 @@
   gap: 10px;
   width: 106px;
   border: 0;
-  background: var(--stalker-theme-accent, #e978a9);
-  color: #111;
+  background: var(--stalker-fill);
+  color: var(--stalker-accent-contrast);
+  box-shadow: inset 0 0 0 1px var(--stalker-edge);
   font-size: 17px;
   font-weight: 700;
   cursor: pointer;
@@ -335,19 +336,19 @@
   box-sizing: border-box;
   border: 1px solid rgba(255,255,255,.10);
   background: rgba(30,30,30,.66);
-  width: 108px;
-  gap: 11px;
-  padding: 0 10px;
+  width: 142px;
+  gap: 4px;
+  padding: 0 5px;
 }
 .stalker-drawer-footer-tools .stalker-drawer-icon {
   background: transparent;
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 44px;
   color: #fafafa;
 }
 .stalker-drawer-footer-tools .stalker-drawer-icon svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 .stalker-drawer-destination svg[data-frog="true"] { color: var(--stalker-frog, #abcf11); }
 .stalker-drawer-close {
@@ -396,3 +397,6 @@
   .stalker-drawer button, .stalker-chat-header button { transition: none; }
   .stalker-drawer-actions { animation: none; }
 }
+
+.stalker-drawer-destination[data-selected=true] svg:not([data-frog]),
+.stalker-drawer-row[data-selected=true] .stalker-drawer-thread { color: var(--stalker-theme-accent); }

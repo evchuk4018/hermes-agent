@@ -201,39 +201,41 @@ export function StalkerMessageFeed({
               </details>
             )}
 
-            <div className="stalker-message-bubble">
-              {isUser ? (
-                <span className="stalker-message-text">{message.content}</span>
-              ) : (
-                <>
-                  {showLoading && (
-                    <span
-                      className="stalker-message-loading"
-                      role="status"
-                      aria-label="Generating reply"
-                    >
+            {!(threadId === "fixture-agent" && message.taskId === "agenda") && (
+              <div className="stalker-message-bubble">
+                {isUser ? (
+                  <span className="stalker-message-text">{message.content}</span>
+                ) : (
+                  <>
+                    {showLoading && (
                       <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="stalker-message-loading-dot"
-                        aria-hidden="true"
-                      />
-                    </span>
-                  )}
-                  <StalkerRichText
-                    className="stalker-message-text stalker-richtext"
-                    content={message.content}
-                    flow={message.streamed === true}
-                  />
-                </>
-              )}
-            </div>
+                        className="stalker-message-loading"
+                        role="status"
+                        aria-label="Generating reply"
+                      >
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="stalker-message-loading-dot"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    )}
+                    <StalkerRichText
+                      className="stalker-message-text stalker-richtext"
+                      content={message.content}
+                      flow={message.streamed === true}
+                    />
+                  </>
+                )}
+              </div>
+            )}
 
             {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
             {attachments.length > 0 && (

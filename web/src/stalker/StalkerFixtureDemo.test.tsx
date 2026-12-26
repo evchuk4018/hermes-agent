@@ -346,6 +346,40 @@ describe("Agent and Activity reload", () => {
     expect(panel("agent").querySelector(".agent-reference")).toBeTruthy();
   });
 
+  it.each(["Approve", "Reject"])("records %s only once across surfaces and reload", async (choice) => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await render();
+    const card = () => panel("agent").querySelector(".decision-card")!;
+    expect(card().textContent).toContain("10:30 to 10:45");
+    expect(card().textContent).toContain("No invitations will be sent.");
+    const controls = Array.from(card().querySelectorAll<HTMLButtonElement>(".decision-rail button"));
+    const chosen = controls.find(el => el.textContent?.trim() === choice)!;
+    chosen.focus();
+    await act(async () => {
+      chosen.click();
+      chosen.click();
+      controls.find(el => el !== chosen)!.click();
+    });
+    expect(document.activeElement).toBe(card().querySelector(".decision-rail"));
+    expect(card().querySelectorAll(".decision-rail button")).toHaveLength(0);
+    await reload();
+    const result = choice === "Approve" ? "Approved" : "Rejected";
+    expect(card().textContent).toContain(result);
+    await click(card().querySelector("button")!);
+    expect(container.querySelector(".activity-progress")?.textContent).toContain(result);
+    expect(container.querySelectorAll(".activity-progress li")).toHaveLength(3);
+    expect(container.querySelectorAll(".activity-progress .decision-rail button")).toHaveLength(0);
+  });
+
+  it("keeps a dismissed rejection pending", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    await render();
+    await click(panel("agent").querySelector<HTMLButtonElement>(".decision-rail button")!);
+    await reload();
+    expect(panel("agent").querySelectorAll(".decision-rail button")).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem("stalker-activity-v1")!).tasks[0].events).toHaveLength(2);
+  });
+
   it("recovers from malformed storage without rendering untrusted task statuses", async () => {
     localStorage.setItem("stalker-agent-v1", "{");
     await render();

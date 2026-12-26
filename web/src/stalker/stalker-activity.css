@@ -1,4 +1,4 @@
-.stalker-chat-header:has(.agent-name) {
+.stalker-preview[data-active-tab='agent'] .stalker-chat-header {
   position: absolute;
   inset: 0 0 auto;
   z-index: 2;
@@ -7,7 +7,7 @@
   background: linear-gradient(#000 34%, #000b 66%, transparent);
   pointer-events: none;
 }
-.stalker-chat-header:has(.agent-name) button {
+.stalker-preview[data-active-tab='agent'] .stalker-chat-header button {
   pointer-events: auto;
   width: 44px;
   height: 44px;
@@ -17,22 +17,36 @@
   padding: calc(128px + env(safe-area-inset-top)) 20px 12px;
 }
 .agent-name {
-  position: absolute;
+  position: fixed;
+  z-index: 11;
+  pointer-events: none;
+  transition: opacity 130ms;
+  color: white;
+  font-weight: 650;
   left: 50%;
-  top: calc(60px + env(safe-area-inset-top));
+  top: calc(63px + env(safe-area-inset-top));
   transform: translateX(-50%);
   display: grid;
+  place-content: center;
   justify-items: center;
-  font-size: 17px;
-  line-height: 22px;
-  border-radius: 17px;
-  width: 104px;
-  height: 45px;
+  font-size: 16px;
+  line-height: 18px;
+  border-radius: 24px;
+  width: 74px;
+  height: 42px;
   box-sizing: border-box;
-  padding-top: 5px;
-  line-height: 20px;
-  background: #272727bb;
-  backdrop-filter: blur(14px);
+  padding-top: 3px;
+  background: linear-gradient(135deg, #ffffff24, #fff1 60%, #ffffff1c), #1515159c;
+  backdrop-filter: blur(15px) saturate(1.3);
+  box-shadow:
+    inset 0 1px 1px #ffffff45,
+    inset 0 -1px 2px #ffffff26,
+    0 4px 10px #0004;
+}
+.agent-name small {
+  font-size: 11px;
+  line-height: 13px;
+  color: #ccc;
 }
 .activity-frog {
   position: fixed;
@@ -42,13 +56,11 @@
   left: 50%;
   transform: translateX(-50%);
   transition: opacity 130ms;
-  width: 76px;
-  height: 62px;
-  color: var(--stalker-frog);
+  width: 77px;
+  height: 66px;
   filter: drop-shadow(0 3px 4px #0007);
 }
 .agent-name small,
-.activity h2 small,
 .agent-reference small {
   display: block;
   font-size: 13px;
@@ -174,7 +186,8 @@
   position: absolute;
   inset: 0 0 auto;
   z-index: 1;
-  background: linear-gradient(#0d0d0d 20%, transparent);
+  padding-bottom: 54px;
+  background: linear-gradient(#0d0d0d 30%, #0d0d0dbb 60%, transparent);
   pointer-events: none;
 }
 .activity header button,
@@ -195,6 +208,7 @@
   right: 16px;
   top: calc(14px + env(safe-area-inset-top));
 }
+.agent-name:has(+ .activity-frog + .activity[data-detail='true']),
 .activity-frog:has(+ .activity[data-detail='true']) {
   opacity: 0;
 }
@@ -234,7 +248,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1;
-  padding: calc(88px + env(safe-area-inset-top)) max(24px, 50% - 320px) calc(46px + env(safe-area-inset-bottom));
+  padding: calc(116px + env(safe-area-inset-top)) max(24px, 50% - 320px) calc(46px + env(safe-area-inset-bottom));
   scrollbar-width: thin;
   scrollbar-color: #555 transparent;
 }
@@ -243,6 +257,11 @@
   text-align: center;
   font-size: 20px;
   line-height: 1.24;
+}
+@media (min-width: 600px) {
+  .stalker-panel[data-tab='agent'] .stalker-jump-to-latest {
+    left: calc(100% - 38px);
+  }
 }
 .activity-list h2 {
   margin-bottom: 14px;
@@ -274,7 +293,7 @@
 .activity [data-status='approval'],
 .activity [data-status='input'],
 .activity [data-status='failed'] {
-  color: #ef997a;
+  color: var(--stalker-theme-accent);
 }
 .activity-icon {
   display: grid;
@@ -285,15 +304,6 @@
   background: linear-gradient(145deg, #252525, #191919);
   color: #ececec;
   flex: none;
-}
-.activity-row:nth-child(3n) .activity-icon {
-  color: #d4b186;
-}
-.activity-row:nth-child(4n) .activity-icon {
-  color: #9bbae9;
-}
-.activity-row:nth-child(5n) .activity-icon {
-  color: #accca1;
 }
 .activity-progress {
   padding-top: 16px;
@@ -391,6 +401,10 @@
   text-align: center;
 }
 @media (max-height: 500px) {
+  .stalker-preview[data-active-tab='agent'] .stalker-chat-header {
+    padding-bottom: 16px;
+    background: linear-gradient(#0009, transparent);
+  }
   .activity header {
     height: 54px;
   }
@@ -402,15 +416,16 @@
     height: 40px;
   }
   .activity-rows {
-    padding-top: calc(58px + env(safe-area-inset-top));
+    padding-top: calc(74px + env(safe-area-inset-top));
   }
   .agent-name {
     top: calc(42px + env(safe-area-inset-top));
     height: 28px;
-    width: 78px;
-  }
-  .agent-name small {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 94px;
+    font-size: 14px;
   }
   .activity-progress p {
     margin: 12px 0;
@@ -433,7 +448,148 @@
   padding-bottom: calc(18px + max(env(safe-area-inset-bottom), var(--stalker-keyboard-inset, 0px)));
 }
 @media (prefers-reduced-motion: reduce) {
+  .agent-name,
   .activity-frog {
     transition: none;
+  }
+}
+
+.decision-card {
+  box-sizing: border-box;
+  width: min(100%, 420px);
+  padding: 15px 14px 12px;
+  border-radius: 23px;
+  background:
+    radial-gradient(ellipse at 8% 0%, #e978a917, transparent 65%),
+    linear-gradient(145deg, #ffffff14, #ffffff04 70%, #ffffff0e), #141316d9;
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    inset 0 0 0 1px #ffffff10,
+    inset 0 -1px 1px #ffffff09,
+    0 8px 20px #0003;
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.decision-card > button {
+  width: 100%;
+  min-height: 44px;
+  gap: 10px;
+  line-height: 1.35;
+  font-weight: 620;
+}
+.decision-card > button > svg {
+  margin-left: auto;
+  flex: none;
+  color: #aaa;
+}
+.decision-card .activity-icon {
+  width: 38px;
+  height: 38px;
+  background: #e978a914;
+  box-shadow: inset 0 1px 1px #ffffff21;
+  color: var(--stalker-theme-accent);
+  border-radius: 50%;
+}
+.decision-card small {
+  font-size: 12px;
+  color: #c3bdc1;
+  margin-top: 3px;
+}
+.activity-progress .decision-card {
+  margin: 20px auto 28px;
+}
+.decision-card p {
+  margin: 12px 3px 15px;
+  line-height: 1.45;
+  font-size: 16px;
+  color: #f2eff1;
+  text-wrap: pretty;
+}
+.activity-progress .decision-card p {
+  margin-top: 0;
+}
+.decision-card .decision-rail {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 0;
+  margin: 0;
+  padding: 4px;
+  border-radius: 30px;
+  background: linear-gradient(#0004, #ffffff05), #ffffff05;
+  box-shadow:
+    inset 0 1px 3px #0006,
+    0 1px 0 #ffffff1f;
+}
+.decision-rail > span:empty {
+  position: absolute;
+}
+.decision-card .decision-rail button,
+.decision-rail > span:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 6px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 580;
+  color: #e1dcdf;
+  background: transparent;
+  border-radius: 25px;
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1.25),
+    background-color 160ms;
+}
+.decision-card .decision-rail button:nth-child(2) {
+  background: linear-gradient(155deg, #fff4, transparent 65%), var(--stalker-theme-accent);
+  box-shadow:
+    inset 0 1px 1px #ffffff80,
+    inset 0 -1px 2px #78134144,
+    0 2px 9px #e978a922;
+  color: #2c101c;
+}
+.decision-card .decision-rail button:active {
+  transform: scale(0.93);
+  background-color: #ffffff24;
+  transition-duration: 85ms;
+}
+.decision-card .decision-rail button:nth-child(2):active {
+  background-color: #e978a9;
+}
+.decision-rail:focus-visible {
+  outline: 2px solid var(--stalker-theme-accent);
+  outline-offset: 2px;
+}
+.decision-card svg {
+  pointer-events: none;
+}
+.decision-rail > span:not(:empty) {
+  grid-column: 1 / -1;
+  background: #e978a910;
+  color: #f1b1cc;
+  animation: decision-settle 340ms cubic-bezier(0.18, 0.8, 0.28, 1);
+}
+@keyframes decision-settle {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.92);
+  }
+  70% {
+    transform: scale(1.012);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision-card .decision-rail button,
+  .decision-rail > span:not(:empty) {
+    animation: none;
+    transition: none;
+  }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  .agent-reference.decision-card {
+    padding-block: 6px;
+  }
+  .agent-reference.decision-card p {
+    margin-block: 4px 8px;
+    font-size: 15px;
   }
 }

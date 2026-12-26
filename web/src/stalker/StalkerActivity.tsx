@@ -1,5 +1,5 @@
 import { ACTIVITY_KEY, loadActivity, saveLocal, type Draft } from './agent-storage'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Coffee,
   Ellipsis,
@@ -44,20 +45,48 @@ function Icon({ task }: { task: Task }) {
   )
 }
 function Mascot() {
+  const id = useId()
   return (
-    <svg className="activity-frog" viewBox="0 0 80 64" aria-hidden>
+    <svg className="activity-frog" viewBox="0 0 140 120" aria-hidden>
+      <defs>
+        <radialGradient id={id + 'lime'} cx="47%" cy="44%" r="63%">
+          <stop stopColor="#b8da0e" />
+          <stop offset=".65" stopColor="#b1d10b" />
+          <stop offset=".9" stopColor="#a3bf09" />
+          <stop offset="1" stopColor="#98b508" />
+        </radialGradient>
+        <radialGradient id={id + 'light'}>
+          <stop stopColor="#fffedb" stopOpacity=".74" />
+          <stop offset="1" stopColor="#fffedb" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={id + 'silk'} x2="0" y2="1">
+          <stop stopColor="#29282b" />
+          <stop offset="1" stopColor="#161518" />
+        </linearGradient>
+      </defs>
       <path
-        fill="currentColor"
-        d="M5 31C9 25 5 8 17 4Q28 0 34 13Q40 11 46 13Q52 0 63 4C75 8 71 24 75 31Q84 53 60 58L53 62L44 59H36L27 62L20 58Q-4 53 5 31Z"
+        fill={`url(#${id}lime)`}
+        d="M19 34C15 8 39 -3 55 12C60 17 63 22 70 22S80 16 85 11C101 -3 124 10 120 32C118 43 133 44 133 66C133 92 112 108 90 108H48C22 108 6 88 6 67C6 47 20 45 19 34Z"
       />
-      {[21, 59].map(x => (
-        <g key={x}>
-          <circle cx={x} cy="17" r="10" fill="#fff" opacity=".38" />
-          <circle cx={x + 2} cy="18" r="7" fill="#121212" />
-          <circle cx={x + 4} cy="15" r="2" fill="white" />
-        </g>
-      ))}
-      <path d="M26 39Q40 45 54 39" stroke="#465604" fill="none" strokeWidth="2" strokeLinecap="round" />
+      <g fill={`url(#${id}light)`}>
+        <ellipse cx="30" cy="15" rx="13" ry="9" transform="rotate(-34 30 15)" />
+        <ellipse cx="81" cy="25" rx="13" ry="10" />
+        <ellipse cx="44" cy="47" rx="34" ry="10" transform="rotate(-11 44 47)" opacity=".65" />
+        <ellipse cx="30" cy="48" rx="13" ry="6" transform="rotate(23 30 48)" opacity=".55" />
+      </g>
+      <circle cx="40" cy="26.5" r="10.8" fill="#ffffed" />
+      <circle cx="42" cy="26.5" r="9" fill="#161618" />
+      <circle cx="99" cy="26.5" r="16" fill="#ffffe8" />
+      <circle cx="96.5" cy="26.5" r="9" fill="#181818" />
+      <g fill="none" stroke="#202013" strokeWidth="3.8">
+        <circle cx="99" cy="26.5" r="14" />
+        <path d="M112 32C115 47 120 53 134 56" strokeLinecap="round" />
+      </g>
+      <path
+        fill={`url(#${id}silk)`}
+        d="M69 101Q70 99 74 97L94 89Q101 87 101 94V111Q101 117 95 115L74 107Q70 106 69 103Q68 106 64 107L44 115Q37 117 37 111V94Q37 87 44 89L64 97Q68 98 69 101Z"
+      />
+      <circle cx="69" cy="102" r="2.5" fill="#19191b" />
     </svg>
   )
 }
@@ -70,14 +99,9 @@ const Context = createContext<ActivityState | null>(null)
 export function AgentHeader() {
   const activity = useContext(Context)
   return (
-    <>
-      <span className="agent-name">
-        Agent<small>Demo</small>
-      </span>
-      <button className="stalker-drawer-icon" aria-label="Open Activity" onClick={() => activity?.open()}>
-        <Activity size={21} />
-      </button>
-    </>
+    <button className="stalker-drawer-icon" aria-label="Open Activity" onClick={() => activity?.open()}>
+      <Activity size={21} />
+    </button>
   )
 }
 export function TaskReference({ id }: { id: string }) {
@@ -85,22 +109,26 @@ export function TaskReference({ id }: { id: string }) {
   const task = activity?.tasks.find(t => t.id === id)
   if (!activity || !task) return null
   const { status, date } = current(task)
+  const review = task.events[1].status === 'approval'
   return (
-    <div className="agent-reference">
+    <div className={review ? 'agent-reference decision-card' : 'agent-reference'}>
       <button onClick={() => activity.open(id)}>
         <Icon task={task} />
         <span>
           {task.title}
           <small>
-            Demo · {labels[status]} · {stamp(date)}
+            Demo · {labels[status]} ·{' '}
+            {review
+              ? new Date(date).toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit'
+                })
+              : stamp(date)}
           </small>
         </span>
+        {review && <ChevronRight size={17} aria-hidden />}
       </button>
-      {status === 'approval' && (
-        <div className="activity-actions">
-          <Actions task={task} />
-        </div>
-      )}
+      {review && <Decision task={task} />}
     </div>
   )
 }
@@ -112,6 +140,59 @@ function stamp(date: number) {
     minute: '2-digit'
   })
 }
+function Decision({ task }: { task: Task }) {
+  const { change } = useContext(Context)!
+  const { status } = current(task)
+  const pending = status === 'approval'
+  const approved = status === 'completed'
+  const rail = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef(false)
+  const submitted = useRef(false)
+  const description = useId()
+  useLayoutEffect(() => {
+    if (!pending && restoreFocus.current) {
+      rail.current?.focus({ preventScroll: true })
+      restoreFocus.current = false
+    }
+  }, [pending])
+  function decide(action: 'Approve' | 'Reject') {
+    if (submitted.current) return
+    if (action === 'Reject' && !window.confirm('Reject this demo change? The original agenda will stay in place.'))
+      return
+    submitted.current = true
+    restoreFocus.current = rail.current?.contains(document.activeElement) ?? false
+    change(task.id, action)
+  }
+  return (
+    <>
+      <p id={description}>{task.events[1].text}</p>
+      <div className="activity-actions decision-rail" ref={rail} tabIndex={-1} role="group" aria-label="Demo decision">
+        {pending && (
+          <>
+            <button aria-describedby={description} onClick={() => decide('Reject')}>
+              <X size={17} aria-hidden /> Reject
+            </button>
+            <button aria-describedby={description} onClick={() => decide('Approve')}>
+              <Check size={18} aria-hidden /> Approve
+            </button>
+          </>
+        )}
+        <span role="status">
+          {!pending &&
+            (approved ? (
+              <>
+                <Check size={18} aria-hidden /> Approved · Demo only
+              </>
+            ) : (
+              <>
+                <X size={17} aria-hidden /> Rejected · No changes
+              </>
+            ))}
+        </span>
+      </div>
+    </>
+  )
+}
 function Actions({ task }: { task: Task }) {
   const activity = useContext(Context)!
   const choices = Object.keys(transitions[current(task).status]) as Action[]
@@ -121,7 +202,7 @@ function Actions({ task }: { task: Task }) {
         key={action}
         onClick={() => {
           if (
-            (action === 'Cancel' || action === 'Reject') &&
+            action === 'Cancel' &&
             !window.confirm(action + ' this demo task? This ends the task without making any changes.')
           )
             return
@@ -157,10 +238,12 @@ function Detail({
   }, [active])
   const scroll = useRef<HTMLDivElement>(null)
   const { status } = current(task)
+  const review = task.events[1].status === 'approval'
   const last = task.events.length - 1
+  const decisionAdded = review && last > 1 && task.events[last - 1].status !== status
   useLayoutEffect(() => {
-    if (last > 1 && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-  }, [last])
+    if (last > 1 && scroll.current && !decisionAdded) scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [last, decisionAdded])
   return (
     <>
       <button className="activity-right" aria-label="Task options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
@@ -168,7 +251,18 @@ function Detail({
       </button>
       {menu && (
         <div className="activity-options" onClick={() => setMenu(false)}>
-          <Actions task={task} />
+          {review ? (
+            <button
+              onClick={() => {
+                if (scroll.current) scroll.current.scrollTop = 0
+                scroll.current?.querySelector<HTMLElement>('.decision-rail')?.focus({ preventScroll: true })
+              }}
+            >
+              Review decision
+            </button>
+          ) : (
+            <Actions task={task} />
+          )}
         </div>
       )}
       <div className="activity-progress" ref={scroll} onClick={() => setMenu(false)}>
@@ -176,7 +270,13 @@ function Detail({
         <div className="activity-status" role="status" data-status={status}>
           {labels[status]}
         </div>
-        <p>{task.events[1].text}</p>
+        {review ? (
+          <div className="decision-card">
+            <Decision task={task} />
+          </div>
+        ) : (
+          <p>{task.events[1].text}</p>
+        )}
         <h3>Progress</h3>
         <ol>
           {task.events.map((entry, index) => (
@@ -199,9 +299,11 @@ function Detail({
           <FileText size={17} />
           Demo notes · TXT
         </a>
-        <div className="activity-actions">
-          <Actions task={task} />
-        </div>
+        {!review && (
+          <div className="activity-actions">
+            <Actions task={task} />
+          </div>
+        )}
       </div>
       <StalkerComposer
         placeholder="Reply to Agent"
@@ -289,7 +391,14 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
       <div style={{ display: 'contents' }} inert={visible}>
         {children}
       </div>
-      {active && <Mascot />}
+      {active && (
+        <>
+          <span className="agent-name">
+            Agent<small>Demo</small>
+          </span>
+          <Mascot />
+        </>
+      )}
       <section
         className="activity"
         role="dialog"
@@ -333,9 +442,7 @@ export function ActivityLayer({ children, active }: { children: ReactNode; activ
             </div>
           )}
           <div className="activity-rows" ref={rows} onScroll={() => setMenu(false)}>
-            <h2>
-              Agent<small>Demo{filter ? ' · Needs attention' : ''}</small>
-            </h2>
+            {filter && <h2>Needs attention</h2>}
             {!displayed.length && <p>No tasks need attention.</p>}
             {displayed.map(t => {
               const { status, text } = current(t)

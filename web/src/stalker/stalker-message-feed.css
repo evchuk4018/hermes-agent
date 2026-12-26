@@ -332,12 +332,16 @@
   letter-spacing: -.02em;
 }
 .stalker-message-attachment-meta {
+  /* Keep the accessible detail inside this card's scroll container.
+     Otherwise it can extend the outer shell below the viewport. */
+  position: relative;
   color: #aaa;
   font-size: 13px;
   line-height: 17px;
 }
 .stalker-file-info {
   position: absolute;
+  inset: 0 auto auto 0;
   clip-path: inset(50%);
   width: 1px;
   height: 1px;

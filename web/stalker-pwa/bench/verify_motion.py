@@ -38,6 +38,18 @@ def exercise(browser, origin, width, height):
     def shot(name):
         p.screenshot(path=out / f"{width}-{name}.png")
 
+    def assert_viewport(label):
+        shell = p.locator(".stalker-drawer-root")
+        nav = p.locator(".stalker-bottom-nav-shell")
+        composer = p.locator("#stalker-panel-agent .stalker-composer")
+        geom = shell.evaluate("e=>[e.scrollTop, e.scrollHeight, e.clientHeight]")
+        assert geom[0] == 0 and geom[1] <= geom[2] + 1, (label, geom)
+        assert p.evaluate("scrollY===0 && document.scrollingElement.scrollTop===0"), label
+        nav_box, comp_box, frog_box = nav.bounding_box(), composer.bounding_box(), frog.bounding_box()
+        assert nav_box and abs(nav_box["y"] + nav_box["height"] - height) <= 1, (label, nav_box)
+        assert comp_box and comp_box["y"] >= height / 2 and abs(comp_box["y"] + comp_box["height"] - nav_box["y"]) <= 1, (label, comp_box)
+        assert frog_box and 0 <= frog_box["y"] < 30, (label, frog_box)
+
     p.wait_for_timeout(450)
     shot("home")
     launch = frog.bounding_box()
@@ -85,6 +97,7 @@ def exercise(browser, origin, width, height):
     p.evaluate("track.start=performance.now()")
     tap("Send message")
     p.wait_for_timeout(1520)
+    assert_viewport("mixed attachment and text")
     shot("sent")
     result = p.evaluate("()=>{track.done=true;return track}")
     (out / f"{width}-motion.json").write_text(json.dumps(result))
@@ -132,6 +145,7 @@ def exercise(browser, origin, width, height):
     )
     tap("Remove attachment Remove.txt")
     p.wait_for_timeout(400)
+    assert_viewport("after removing an attachment")
     tap("Send message")
     p.wait_for_timeout(1500)
     assert msg.locator(".stalker-message-attachment").count() == 2
@@ -140,7 +154,13 @@ def exercise(browser, origin, width, height):
         "e=>e.scrollWidth>e.clientWidth"
     )
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    assert_viewport("file-only sent")
+    nav_y = p.locator(".stalker-bottom-nav-shell").bounding_box()["y"]
+    for card in msg.locator(".stalker-message-attachment").all():
+        rect = card.bounding_box()
+        assert rect and rect["y"] >= 0 and rect["y"] + rect["height"] <= nav_y, rect
     shot("files-only")
+    print(width, "attachment-only cards visible and viewport fixed")
     p.emulate_media(reduced_motion="reduce")
     p.wait_for_timeout(300)
     assert frog.get_attribute("data-awake") is None

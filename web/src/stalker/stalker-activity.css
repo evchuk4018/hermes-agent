@@ -1,0 +1,412 @@
+.stalker-chat-header:has(.agent-name) {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 44px;
+  background: linear-gradient(#000 34%, #000b 66%, transparent);
+  pointer-events: none;
+}
+.stalker-chat-header:has(.agent-name) button {
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  background: #191919;
+}
+.stalker-preview[data-active-tab='agent'] .stalker-panel[data-tab='agent'] .stalker-panel-scroll {
+  padding: calc(128px + env(safe-area-inset-top)) 20px 12px;
+}
+.agent-name {
+  position: absolute;
+  left: 50%;
+  top: calc(7px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  font-size: 17px;
+  line-height: 22px;
+  border-radius: 24px;
+  padding: 0 18px 6px;
+  background: #111c;
+  backdrop-filter: blur(14px);
+}
+.activity-frog {
+  width: 76px;
+  height: 62px;
+  color: var(--stalker-frog);
+  filter: drop-shadow(0 3px 4px #0007);
+}
+.agent-name small,
+.activity h2 small,
+.agent-reference small {
+  display: block;
+  font-size: 13px;
+  font-weight: 450;
+  color: #aaa;
+}
+.stalker-panel[data-tab='agent'] .stalker-message--assistant .stalker-message-bubble {
+  background: #1e1e1e;
+  padding: 13px 16px;
+  border-radius: 20px;
+  box-sizing: border-box;
+  max-width: min(84%, 520px);
+}
+.stalker-panel[data-tab='agent'] .stalker-message-feed {
+  gap: 16px;
+}
+.agent-reference {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: #191919;
+}
+.agent-reference button,
+.activity button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform 0.17s,
+    background 0.17s;
+}
+.agent-reference > button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 550;
+  font-size: 15px;
+}
+.activity button:active,
+.agent-reference button:active {
+  transform: scale(0.97);
+}
+.activity button:focus-visible,
+.agent-reference button:focus-visible {
+  outline: 2px solid var(--stalker-theme-accent);
+  outline-offset: 2px;
+}
+.activity-unread {
+  position: absolute;
+  right: 100%;
+  white-space: nowrap;
+  background: #252525;
+  padding: 6px 10px;
+  border-radius: 18px;
+  font-size: 13px;
+}
+.activity {
+  --slide: 330ms cubic-bezier(0.19, 0.82, 0.22, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background: #0d0d0d;
+  transform: translateY(101%);
+  border-radius: 32px 32px 0 0;
+  transition:
+    transform var(--slide),
+    border-radius var(--slide),
+    visibility 0s 340ms;
+  visibility: hidden;
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.activity[data-open='true'] {
+  transform: none;
+  border-radius: 0;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.activity-list,
+.activity-detail {
+  position: absolute;
+  inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  transition:
+    transform var(--slide),
+    opacity var(--slide);
+  display: flex;
+  flex-direction: column;
+}
+.activity-detail {
+  background: #000;
+  transform: translateX(101%);
+  pointer-events: none;
+}
+.activity[data-detail='true'] .activity-detail {
+  transform: none;
+  pointer-events: auto;
+}
+.activity[data-detail='true'] .activity-list {
+  transform: translateX(-27%);
+  opacity: 0.55;
+}
+.activity header {
+  height: 72px;
+  box-sizing: content-box;
+  padding: env(safe-area-inset-top) 16px 0;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  flex: none;
+}
+.activity-list header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  background: linear-gradient(#0d0d0d 20%, transparent);
+  pointer-events: none;
+}
+.activity header button,
+.activity .activity-right {
+  background: #191919;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.activity header button:last-of-type:not(:first-child) {
+  justify-self: end;
+}
+.activity .activity-right {
+  position: absolute;
+  right: 16px;
+  top: calc(14px + env(safe-area-inset-top));
+}
+.activity-list .activity-frog {
+  transform: translateY(6px);
+}
+.activity-options {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  top: calc(66px + env(safe-area-inset-top));
+  background: #222;
+  padding: 6px 16px;
+  box-shadow: 0 8px 32px #0008;
+  border-radius: 18px;
+}
+.activity-options button {
+  display: block;
+  min-height: 44px;
+  width: 100%;
+}
+.activity-rows,
+.activity-progress {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: calc(88px + env(safe-area-inset-top)) max(24px, 50% - 320px) calc(46px + env(safe-area-inset-bottom));
+  scrollbar-width: thin;
+  scrollbar-color: #555 transparent;
+}
+.activity h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.24;
+}
+.activity-list h2 {
+  margin-bottom: 14px;
+}
+.activity .activity-row {
+  display: flex;
+  width: 100%;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 0;
+  letter-spacing: inherit;
+}
+.activity-row strong {
+  font-weight: 580;
+  display: block;
+  line-height: 1.36;
+}
+.activity-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+  color: #999;
+  line-height: 1.4;
+}
+.activity [data-status='approval'],
+.activity [data-status='input'],
+.activity [data-status='failed'] {
+  color: #ef997a;
+}
+.activity-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #252525, #191919);
+  color: #ececec;
+  flex: none;
+}
+.activity-row:nth-child(3n) .activity-icon {
+  color: #d4b186;
+}
+.activity-row:nth-child(4n) .activity-icon {
+  color: #9bbae9;
+}
+.activity-row:nth-child(5n) .activity-icon {
+  color: #accca1;
+}
+.activity-progress {
+  padding-top: 16px;
+  padding-bottom: 20px;
+}
+.activity-progress h2 {
+  font-size: 22px;
+  font-weight: 680;
+  text-wrap: balance;
+}
+.activity-status {
+  text-align: center;
+  margin-top: 6px;
+  font-size: 16px;
+}
+.activity-progress p {
+  margin: 26px 0 54px;
+  line-height: 1.45;
+}
+.activity-progress h3 {
+  margin: 0 0 24px;
+  font-size: 17px;
+}
+.activity-progress ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.activity-progress li {
+  position: relative;
+  padding: 0 0 24px 34px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.activity-progress li:not(:last-child):before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  bottom: 4px;
+  left: 9px;
+  width: 1px;
+  background: #333;
+}
+.activity-progress li svg {
+  position: absolute;
+  top: 2px;
+  left: 0;
+}
+.activity-progress li svg.lucide-check {
+  box-sizing: border-box;
+  background: white;
+  border-radius: 50%;
+  color: black;
+  padding: 3px;
+  stroke-width: 3;
+}
+.activity-progress small,
+.activity-progress time,
+.activity-actions small,
+.activity-options small {
+  display: block;
+  color: #aaa;
+  font-size: 15px;
+  margin-top: 5px;
+}
+.activity-progress a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #bbb;
+  font-size: 15px;
+  min-height: 44px;
+}
+.activity-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.activity-actions button {
+  padding: 0 18px;
+  min-height: 44px;
+  background: #282828;
+  border-radius: 22px;
+  font-weight: 550;
+  font-size: 15px;
+}
+.activity-actions button:first-child {
+  color: var(--stalker-theme-accent);
+}
+.activity-detail .stalker-composer {
+  flex: none;
+  padding-inline: max(28px, 50% - 320px);
+}
+.activity-detail .stalker-textarea:placeholder-shown:not(:focus) {
+  text-align: center;
+}
+@media (max-height: 500px) {
+  .activity header {
+    height: 54px;
+  }
+  .activity .activity-right {
+    top: calc(5px + env(safe-area-inset-top));
+  }
+  .activity-frog {
+    width: 48px;
+    height: 40px;
+  }
+  .activity-rows {
+    padding-top: calc(58px + env(safe-area-inset-top));
+  }
+  .agent-name small {
+    display: none;
+  }
+  .activity-progress p {
+    margin: 12px 0;
+  }
+  .activity-detail .stalker-textarea {
+    max-height: 48px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity,
+  .activity-detail,
+  .activity-list,
+  .activity button,
+  .agent-reference button {
+    transition: none;
+  }
+}
+
+.activity:not([data-open='true']) .activity-list .activity-frog {
+  opacity: 0;
+}
+.activity-list .activity-frog {
+  transition: opacity 100ms 130ms;
+}
+.activity-detail .stalker-composer {
+  padding-bottom: calc(18px + max(env(safe-area-inset-bottom), var(--stalker-keyboard-inset, 0px)));
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-list .activity-frog {
+    transition: none;
+  }
+}

@@ -251,3 +251,51 @@ describe("Stalker fixture rich demo", () => {
     ).toBeNull();
   });
 });
+
+describe("Agent activity", () => {
+  it("keeps one finding, the Agent selection and the reader position separate from Chat", async () => {
+    vi.useFakeTimers();
+    await render();
+    const input = textarea();
+    await act(async () => input.focus());
+    await typeInto(input, "Saturday");
+    input.setSelectionRange(3, 3);
+    const feed = panel("agent").querySelector<HTMLElement>(".stalker-panel-scroll")!;
+    Object.defineProperties(feed, {scrollHeight: {value: 1200}, clientHeight: {value: 400}});
+    feed.scrollTop = 120;
+    await act(async () => { feed.dispatchEvent(new Event("scroll")); });
+    await advance(6500);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(3);
+    expect(input.value).toBe("Saturday");
+    expect(feed.scrollTop).toBe(120);
+    expect(panel("agent").querySelector(".activity-unread")).toBeTruthy();
+    await typeInto(input, "Saturday afternoon");
+    await advance(6500);
+    expect(feed.querySelectorAll('[data-message-id="studio-finding"]')).toHaveLength(1);
+    expect(panel("chat").querySelector(".agent-reference")).toBeNull();
+  });
+
+  it("retains the list offset and keeps replies scoped to the selected task", async () => {
+    await render();
+    await typeInto(textarea(), "Agent text");
+    await click(button("Open Activity"));
+    const rows = container.querySelector<HTMLElement>(".activity-rows")!;
+    const tasks = rows.querySelectorAll<HTMLButtonElement>(".activity-row");
+    rows.scrollTop = 452;
+    await click(tasks[8]);
+    await typeInto(textarea(), "Cover B");
+    await click(button("Back to Activity"));
+    expect(rows.scrollTop).toBe(452);
+    await click(tasks[7]);
+    expect(textarea().value).toBe("");
+    await click(button("Back to Activity"));
+    await click(tasks[8]);
+    expect(textarea().value).toBe("Cover B");
+    await click(button("Send message"));
+    expect(tasks[8].textContent).toContain("Working");
+    await click(button("Back to Activity"));
+    await click(button("Close Activity"));
+    expect(textarea().value).toBe("Agent text");
+  });
+});

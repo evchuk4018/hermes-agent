@@ -1,3 +1,4 @@
+import { ActivityLayer } from './StalkerActivity'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StalkerChatDrawer } from './StalkerChatDrawer'
 import { StalkerBottomNav } from './StalkerBottomNav'
@@ -155,6 +156,7 @@ export function StalkerComposerPreview() {
       data-suppress-nav={navSuppressed ? 'true' : 'false'}
       data-active-tab={activeTab}
     >
+      <ActivityLayer active={activeTab === 'agent'}>
       <StalkerChatDrawer
         enabled
         activeTab={activeTab}
@@ -188,6 +190,7 @@ export function StalkerComposerPreview() {
         </div>
         <StalkerBottomNav activeTab={activeTab} onSelect={handleSelectTab} suppressed={navSuppressed} />
       </StalkerChatDrawer>
+      </ActivityLayer>
     </div>
   )
 }

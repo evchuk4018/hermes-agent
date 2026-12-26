@@ -1,3 +1,4 @@
+import { TaskReference } from "./StalkerActivity";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, Copy, Globe } from "lucide-react";
 import { StalkerRichText } from "./StalkerRichText";
@@ -234,6 +235,7 @@ export function StalkerMessageFeed({
               )}
             </div>
 
+            {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
             {attachments.length > 0 && (
               <ul
                 className="stalker-message-attachments"

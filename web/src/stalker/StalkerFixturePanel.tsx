@@ -1,3 +1,4 @@
+import { proposal } from "./activity";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { StalkerComposer } from "./StalkerComposer";
@@ -25,7 +26,7 @@ const TAB_LABELS: Record<StalkerTab, string> = {
 };
 
 type SeedMessage = Pick<StalkerMessage, "role" | "content"> &
-  Pick<Partial<StalkerMessage>, "attachments">;
+  Pick<Partial<StalkerMessage>, "attachments" | "taskId">;
 
 const AGENT_SEED: SeedMessage[] = [
   {
@@ -63,8 +64,8 @@ const AGENT_SEED: SeedMessage[] = [
   },
   {
     role: "assistant",
-    content:
-      "Yes — a ten-minute break halfway through gives everyone a reset. Put it right after the hands-on block, and keep snacks and water nearby so the pause feels effortless.",
+    content: proposal,
+    taskId: "agenda",
   },
 ];
 
@@ -106,6 +107,7 @@ export function createSeedMessages(tab: StalkerTab): StalkerMessage[] {
   const seeds = tab === "agent" ? AGENT_SEED : CHAT_SEED;
   return seeds.map((seed, index) => ({
     id: `${threadId}-msg-${index + 1}`,
+    taskId: seed.taskId,
     role: seed.role,
     content: seed.content,
     status: "completed",
@@ -287,6 +289,25 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     }
   },[]);
 
+
+  // One local finding per Agent session, even if the user switches away.
+  const startedTyping = tab === "agent" && !!value;
+  const [scheduled, setScheduled] = useState(false);
+  const [unread, setUnread] = useState(false);
+  useEffect(() => {
+    if (startedTyping) setScheduled(true);
+  }, [startedTyping]);
+  useEffect(() => {
+    if (!scheduled) return;
+    const timer = window.setTimeout(() => {
+      setMessages(prev => [...prev, {
+        id: "studio-finding", taskId: "studio", role: "assistant", status: "completed",
+        content: "The east studio fits all eight participants. The west room only seats six, according to the demo room list.",
+      }]);
+      setUnread(!nearBottomRef.current);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [scheduled]);
 
   const clearTimers = () => {
     if (arrivalTimerRef.current !== null) {
@@ -675,6 +696,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     const nearBottom =
       element.scrollHeight - element.scrollTop - element.clientHeight < 64;
     nearBottomRef.current = nearBottom;
+    if (nearBottom) setUnread(false);
     setAwayFromLatest(!nearBottom);
   };
 
@@ -700,6 +722,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
     cancelJump();
     nearBottomRef.current = true;
     setAwayFromLatest(false);
+    setUnread(false);
     if (element.scrollHeight <= element.clientHeight) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
@@ -810,12 +833,14 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
             aria-label="Jump to latest"
             onClick={handleJumpToLatest}
           >
+            {unread && <span className="activity-unread">New update</span>}
             <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
 
       <StalkerComposer
+        placeholder={tab === "agent" ? "Message Agent" : undefined}
         value={value}
         onValueChange={setValue}
         onFocus={() => {

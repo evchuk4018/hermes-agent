@@ -1,3 +1,4 @@
+import { AgentHeader } from './StalkerActivity'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Menu, Search, SquarePen, X, MessageCircle, ChevronLeft } from 'lucide-react'
 import type { StalkerTab } from './types'
@@ -467,7 +468,7 @@ export function StalkerChatDrawer({
             >
               <Menu size={21} />
             </button>
-            <span>{activeTab === 'agent' ? 'Agent' : 'Chat'}</span>
+            {activeTab === 'agent' ? <AgentHeader /> : <span>Chat</span>}
           </header>
         )}
         {children}

@@ -354,15 +354,20 @@ describe("Agent and Activity reload", () => {
     expect(card().textContent).toContain("No invitations will be sent.");
     const controls = Array.from(card().querySelectorAll<HTMLButtonElement>(".decision-rail button"));
     const chosen = controls.find(el => el.textContent?.trim() === choice)!;
+    const lens = () => card().querySelector("." + choice.toLowerCase() + "-glass");
+    const original = lens();
+    expect(original).toBeTruthy();
     chosen.focus();
     await act(async () => {
       chosen.click();
       chosen.click();
       controls.find(el => el !== chosen)!.click();
     });
+    expect(lens()).toBe(original);
     expect(document.activeElement).toBe(card().querySelector(".decision-rail"));
     expect(card().querySelectorAll(".decision-rail button")).toHaveLength(0);
     await reload();
+    expect(card().querySelector(".decision-outgoing")).toBeNull();
     const result = choice === "Approve" ? "Approved" : "Rejected";
     expect(card().textContent).toContain(result);
     await click(card().querySelector("button")!);

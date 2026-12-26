@@ -519,11 +519,68 @@
     inset 0 1px 3px #0006,
     0 1px 0 #ffffff1f;
 }
-.decision-rail > span:empty {
+/* Both lenses stay mounted so a press can flow into the saved result.
+   The split follows the 1 : 1.2 grid, with circular ends at every width. */
+.decision-card .decision-rail {
+  position: relative;
+  isolation: isolate;
+  --split: calc(100% / 2.2);
+  --flow: 480ms cubic-bezier(0.22, 0.72, 0.19, 1);
+}
+.decision-glass {
   position: absolute;
+  inset: 4px;
+  pointer-events: none;
+  background: #e978a910;
+  clip-path: inset(0 round 25px);
+  transition:
+    clip-path var(--flow),
+    transform var(--flow),
+    background-color 360ms ease-in-out,
+    opacity 270ms;
+}
+.decision-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, #ffffff50, transparent 65%), linear-gradient(#ffffff66, transparent 2px);
+  opacity: 0.13;
+  transition: opacity 380ms;
+}
+.approve-glass {
+  transform-origin: 73% center;
+}
+.reject-glass {
+  transform-origin: 23% center;
+}
+.decision-rail:not([data-decision='approved']) .approve-glass {
+  background-color: var(--stalker-theme-accent);
+  clip-path: inset(0 0 0 var(--split) round 25px);
+}
+.decision-rail:not([data-decision='approved']) .approve-glass::after {
+  opacity: 1;
+}
+.decision-rail:not([data-decision='rejected']) .reject-glass {
+  background-color: #ffffff08;
+  clip-path: inset(0 calc(100% - var(--split)) 0 0 round 25px);
+}
+[data-decision='approved'] .reject-glass,
+[data-decision='rejected'] .approve-glass {
+  opacity: 0;
+  transform: scale(0.86);
+}
+[data-decision='pending']:has(button:first-of-type:active) .reject-glass,
+[data-decision='pending']:has(button:last-of-type:active) .approve-glass {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+[data-decision='pending']:has(button:first-of-type:active) .reject-glass {
+  background-color: #ffffff30;
 }
 .decision-card .decision-rail button,
-.decision-rail > span:not(:empty) {
+.decision-rail > span {
+  position: relative;
+  grid-row: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -535,53 +592,59 @@
   color: #e1dcdf;
   background: transparent;
   border-radius: 25px;
-  transition:
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1.25),
-    background-color 160ms;
+  transition: transform 180ms;
 }
-.decision-card .decision-rail button:nth-child(2) {
-  background: linear-gradient(155deg, #fff4, transparent 65%), var(--stalker-theme-accent);
-  box-shadow:
-    inset 0 1px 1px #ffffff80,
-    inset 0 -1px 2px #78134144,
-    0 2px 9px #e978a922;
+.decision-card .decision-rail button:last-of-type,
+.decision-rail .decision-outgoing:nth-child(4) {
+  grid-column: 2;
   color: #2c101c;
 }
-.decision-card .decision-rail button:active {
-  transform: scale(0.93);
-  background-color: #ffffff24;
-  transition-duration: 85ms;
+.decision-card .decision-rail button:first-of-type,
+.decision-rail .decision-outgoing:nth-child(3) {
+  grid-column: 1;
 }
-.decision-card .decision-rail button:nth-child(2):active {
-  background-color: #e978a9;
+.decision-card .decision-rail button:active {
+  transform: scale(0.94);
+  transition-duration: 90ms;
 }
 .decision-rail:focus-visible {
   outline: 2px solid var(--stalker-theme-accent);
   outline-offset: 2px;
 }
-.decision-card svg {
+.decision-card svg,
+.decision-rail > span {
   pointer-events: none;
 }
-.decision-rail > span:not(:empty) {
-  grid-column: 1 / -1;
-  background: #e978a910;
-  color: #f1b1cc;
-  animation: decision-settle 340ms cubic-bezier(0.18, 0.8, 0.28, 1);
+.decision-rail .decision-outgoing {
+  animation: decision-out 185ms ease-out both;
 }
-@keyframes decision-settle {
-  from {
+@keyframes decision-out {
+  to {
     opacity: 0;
-    transform: translateY(3px) scale(0.92);
+    transform: translateY(-13px) scale(0.92);
   }
-  70% {
-    transform: scale(1.012);
-  }
+}
+.decision-rail > [role='status'] {
+  grid-column: 1 / -1;
+  color: #f1b1cc;
+  transition:
+    transform 360ms 85ms ease-out,
+    opacity 190ms 85ms ease-out;
+}
+.decision-rail > [role='status']:empty {
+  opacity: 0;
+  transform: translateY(13px) scale(0.94);
 }
 @media (prefers-reduced-motion: reduce) {
   .decision-card .decision-rail button,
-  .decision-rail > span:not(:empty) {
+  .decision-rail > [role='status'],
+  .decision-rail .decision-glass,
+  .decision-rail .decision-glass::after {
     animation: none;
     transition: none;
+  }
+  .decision-rail .decision-outgoing {
+    display: none;
   }
 }
 @media (min-width: 600px) and (max-height: 500px) {

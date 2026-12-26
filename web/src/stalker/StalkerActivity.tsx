@@ -148,6 +148,7 @@ function Decision({ task }: { task: Task }) {
   const rail = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
   const submitted = useRef(false)
+  const [fading, setFading] = useState(false)
   const description = useId()
   useLayoutEffect(() => {
     if (!pending && restoreFocus.current) {
@@ -160,23 +161,41 @@ function Decision({ task }: { task: Task }) {
     if (action === 'Reject' && !window.confirm('Reject this demo change? The original agenda will stay in place.'))
       return
     submitted.current = true
+    setFading(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     restoreFocus.current = rail.current?.contains(document.activeElement) ?? false
     change(task.id, action)
   }
   return (
     <>
       <p id={description}>{task.events[1].text}</p>
-      <div className="activity-actions decision-rail" ref={rail} tabIndex={-1} role="group" aria-label="Demo decision">
-        {pending && (
-          <>
-            <button aria-describedby={description} onClick={() => decide('Reject')}>
-              <X size={17} aria-hidden /> Reject
-            </button>
-            <button aria-describedby={description} onClick={() => decide('Approve')}>
-              <Check size={18} aria-hidden /> Approve
-            </button>
-          </>
-        )}
+      <div
+        className="activity-actions decision-rail"
+        data-decision={pending ? 'pending' : approved ? 'approved' : 'rejected'}
+        ref={rail}
+        tabIndex={-1}
+        role="group"
+        aria-label="Demo decision"
+      >
+        <i className="decision-glass reject-glass" aria-hidden />
+        <i className="decision-glass approve-glass" aria-hidden />
+        {(pending || fading) &&
+          (['Reject', 'Approve'] as const).map(action => {
+            const Mark = action === 'Approve' ? Check : X
+            const label = (
+              <>
+                <Mark size={action === 'Approve' ? 18 : 17} aria-hidden /> {action}
+              </>
+            )
+            return pending ? (
+              <button key={action} aria-describedby={description} onClick={() => decide(action)}>
+                {label}
+              </button>
+            ) : (
+              <span key={action} className="decision-outgoing" aria-hidden onAnimationEnd={() => setFading(false)}>
+                {label}
+              </span>
+            )
+          })}
         <span role="status">
           {!pending &&
             (approved ? (

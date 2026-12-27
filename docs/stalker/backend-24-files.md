@@ -101,3 +101,61 @@ Uploaded bytes are never interpreted as PDF, and no user text is interpolated
 into PDF commands. It uses the same owner/session quota, retention and
 download authorization; responses are attachments with no-store headers.
 Arbitrary PDF input, arbitrary code, and isolated Python remain unavailable.
+### Operator-side rehearsal candidate (not an enabled executor)
+
+`docs/stalker/worker/Dockerfile` is a minimal read-only-runtime candidate,
+with a mandatory externally reviewed Python base digest already loaded by the
+operator. No package installation, host-file copy, arbitrary entrypoint or
+daemon socket is included. Build in the small Dockerfile directory using
+the reviewed digest and no build-time network; inspect the resulting image ID.
+The operator, not the Stalker process, may use the local Docker daemon:
+
+```sh
+# Example only: BASE must be a reviewed, locally available repo@sha256 reference.
+docker build --network=none --pull=false \
+    --build-arg "PYTHON_BASE=$BASE" --file docs/stalker/worker/Dockerfile \
+    --tag stalker-python-review docs/stalker/worker
+docker image inspect --format '{{.Id}}' stalker-python-review
+python docs/stalker/worker/plan.py "$REVIEWED_LOCAL_IMAGE_ID" --fixture normal
+```
+
+The planner emits JSON argv, a fixed benign fixture and exact random-name
+cancellation argv. It **does not run Docker**. It accepts only local immutable
+image IDs and fixed fixtures, not user/model code. The local tests prove
+candidate command boundaries, no host/network/mount/privileged options, no
+tag/pull and the current 503 disabled endpoint. Do not shell-evaluate the
+generated JSON. Before admitting a real job, the operator must install a
+separate least-privilege trusted supervisor and prove every configured limit
+on the actual Linux runtime. Under no circumstances should the web service,
+model tool, worker container or Hermes agent receive a Docker socket, Docker
+group membership, remote daemon URL, arbitrary host command channel or host
+mount.
+
+The candidate Docker invocation explicitly uses the **local** daemon, a
+unique container name, immutable image and `--pull=never`; disables all
+external network/IPC, drops capabilities, runs non-root with no-new-privileges,
+read-only root, bounded 16 MiB isolated tmpfs, 128 MiB memory and swap ceiling,
+0.5 CPU, 16 processes, bounded file sizes/descriptors/core, no logs to a
+persistent daemon log, and gives only stdin/stdio. An actual supervisor must
+verify Docker cgroup, seccomp, user-namespace/daemon and kernel enforcement
+rather than assume command flags prove it. If rootless runtime cannot enforce
+limits, refuse rather than widen privileges. The planner is not a supervisor.
+
+Before production enablement, run only operator-approved fixtures through that
+separate supervisor. Inspect the actual container HostConfig independently,
+verify immutable image ID, read-only filesystem, no writable host/data mount,
+network namespace with only loopback, no device/daemon access, and real cgroup
+limits. The `normal`, `network`, `readonly` fixtures require expected result;
+the `timeout` fixture must be killed within a bounded deadline and leave no
+descendants or leftover container. Add bounded memory/output and process-limit
+fixture tests, test host-file/network isolation using a synthetic sentinel
+not real private files, and ensure cancel invokes the exact created container
+ID/name even if the attached client hangs. A client timeout alone is **not**
+container cancellation. Do not keep credentials/environment in worker inputs;
+cap approved input and collect only bounded output bytes through the supervisor,
+store artifacts via verified owner/session/run registry, enforce a cold-job
+concurrency quota and no speculative re-execution after unknown outcome.
+Only an independently verified scoped operator adapter can replace the
+disabled route. PDFs require separately reviewed bounded parser/render support.
+Neither Docker/bubblewrap nor these fixtures were executed in this development
+environment.

@@ -11,7 +11,7 @@ from aiohttp import web
 
 from gateway.stalker_history import Conflict, Missing
 from gateway.stalker_lifecycle import Runs, TERMINAL
-from gateway.stalker_session_remote import RemoteError
+from gateway.stalker_session_remote import NotDispatched, RemoteError
 
 
 def view(row):
@@ -62,7 +62,9 @@ class Engine:
 
     async def consume(self, remote, owner, rid, sid, text, lock):
         try:
-            async for name,event in remote.stream(sid, text, lock):
+            bound = await asyncio.to_thread(self.history.require, owner, sid)
+            scope = {'owner':owner, 'run_id':rid, 'session_id':sid, 'mode':bound['mode']}
+            async for name,event in remote.stream(sid, text, lock, scope=scope):
                 # The first authoritative runtime observation must agree with
                 # Hermes' locked-session contract, never trust user fields.
                 if name == 'assistant.completed':
@@ -78,6 +80,8 @@ class Engine:
                 await self.reconcile(remote, owner, rid)
         except asyncio.CancelledError:
             raise
+        except NotDispatched:
+            await asyncio.to_thread(self.runs.update, owner, rid, status='failed')
         except (RemoteError, Conflict, ValueError, KeyError, TypeError, OSError):
             # Lost receipt ≠ failed execution. Read-only reconciliation only.
             await self.reconcile(remote, owner, rid)

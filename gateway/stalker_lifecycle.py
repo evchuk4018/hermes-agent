@@ -103,6 +103,8 @@ class Runs:
         row = self.get(owner, rid)
         if not isinstance(event, dict) or not isinstance(event.get('run_id'), str):
             raise ValueError('Invalid run event')
+        if not re.fullmatch(r'run_[0-9a-f]{32}', event['run_id']):
+            raise ValueError('Invalid upstream run identifier')
         if event.get('session_id') != row['thread']:
             # Never graft a different or unvalidated compression-rotated session.
             raise Conflict('Session identity changed; reconcile before continuing')

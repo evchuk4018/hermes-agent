@@ -19,12 +19,16 @@ class RemoteError(Exception):
         super().__init__('Private gateway operation unavailable')
 
 
+class NotDispatched(RemoteError):
+    """The model POST was not made."""
+
+
 class SessionRemote:
     def __init__(self, hermes):
         self.http, self.config = hermes.http, hermes.config
 
     @asynccontextmanager
-    async def _request(self, method, path, *, body=None, params=None, stream=False):
+    async def _request(self, method, path, *, body=None, params=None, stream=False, scope_headers=None):
         # All paths are constructed by typed methods below, IDs are validated.
         timeout = aiohttp.ClientTimeout(total=None if stream else self.config.timeout,
                                        sock_connect=min(self.config.timeout, 15),
@@ -32,7 +36,7 @@ class SessionRemote:
         try:
             async with self.http.request(method, self.config.upstream + path, params=params,
                     json=body, timeout=timeout, allow_redirects=False,
-                    headers={'Authorization': 'Bearer ' + self.config.key}) as res:
+                    headers={'Authorization': 'Bearer ' + self.config.key, **(scope_headers or {})}) as res:
                 if res.status not in (200, 201):
                     raise RemoteError(res.status)
                 if res.content_type != ('text/event-stream' if stream else 'application/json'):
@@ -114,11 +118,27 @@ class SessionRemote:
         if result.get('id') != sid or result.get('deleted') is not True:
             raise RemoteError(502)
 
-    async def stream(self, sid, text, lock):
+    async def stream(self, sid, text, lock, *, scope=None):
         if not lock.get('provider') or not lock.get('model') or lock.get('require_model_lock') is not True:
             raise ValueError('Unconfirmed model route')
+        private_headers = {}
+        token = getattr(self.config, 'stalker_bridge_token', None)
+        if token:
+            if (not isinstance(scope,dict) or set(scope) != {'owner','run_id','session_id','mode'}
+                    or not isinstance(scope['owner'],str) or not scope['owner']
+                    or scope['session_id'] != sid or scope['mode'] not in ('agent','chat')
+                    or not re.fullmatch(r'[0-9a-f]{32}', scope['run_id'])):
+                raise NotDispatched(403)
+            try:
+                caps = await self._json('GET','/v1/capabilities')
+            except RemoteError as e:
+                raise NotDispatched(503) from e
+            if caps.get('features',{}).get('stalker_private_admission') is not True:
+                raise NotDispatched(503)
+            private_headers = {'X-Stalker-Bridge-Token': token,
+                               'X-Stalker-Scope': json.dumps(scope,separators=(',',':'))}
         async with self._request('POST', self._session(sid) + '/chat/stream',
-                body={'message':text, 'provider':lock['provider'], 'model':lock['model'],
+                scope_headers=private_headers, body={'message':text, 'provider':lock['provider'], 'model':lock['model'],
                       'require_model_lock':True}, stream=True) as res:
             async for event in events(res.content):
                 yield event

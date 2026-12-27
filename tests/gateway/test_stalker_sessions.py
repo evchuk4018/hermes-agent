@@ -183,7 +183,7 @@ def test_repeated_out_of_order_events_and_terminal_are_sticky(tmp_path):
     row,_=runs.reserve('a',sid,'req','a','route')
     rid=row['id']
     def event(seq,name,**data):
-        runs.ingest('a',rid,name,{'run_id':'run_a','session_id':sid,'seq':seq,**data})
+        runs.ingest('a',rid,name,{'run_id':'run_'+'a'*32,'session_id':sid,'seq':seq,**data})
     event(1,'run.started')
     event(2,'assistant.delta',delta='ab')
     event(2,'assistant.delta',delta='ab')
@@ -196,3 +196,25 @@ def test_repeated_out_of_order_events_and_terminal_are_sticky(tmp_path):
     with pytest.raises(Missing):
         runs.get('b',rid)
     assert Runs(History(tmp_path/'db')).get('a',rid)['status']=='completed'
+
+
+@pytest.mark.asyncio
+async def test_private_admission_caps_checked_before_provider_post():
+    calls=[]
+    async def caps(req):
+        return web.json_response({'features':{'stalker_private_admission':False}})
+    async def rejected(req):
+        calls.append(req.path)
+        raise web.HTTPForbidden()
+    app=web.Application()
+    app.router.add_get('/v1/capabilities',caps)
+    app.router.add_post('/api/sessions/{sid}/chat/stream',rejected)
+    async with TestServer(app) as server, aiohttp.ClientSession() as client:
+        cfg=SimpleNamespace(upstream=str(server.make_url('')).rstrip('/'),key=KEY,timeout=1,stalker_bridge_token='z'*40)
+        remote=SessionRemote(SimpleNamespace(config=cfg,http=client))
+        sid='stalker_'+'a'*32
+        from gateway.stalker_session_remote import NotDispatched
+        with pytest.raises(NotDispatched):
+            async for _ in remote.stream(sid,'test',LOCK,scope={'session_id':sid,'owner':'owner','mode':'chat','run_id':'0'*32}):
+                pass
+        assert calls==[]

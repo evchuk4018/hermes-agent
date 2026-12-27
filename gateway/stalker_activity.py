@@ -21,6 +21,7 @@ from cron import executions, jobs
 from cron.scheduler_provider import InProcessCronScheduler, resolve_cron_scheduler
 from hermes_constants import get_hermes_home
 from hermes_time import now as hermes_now
+from gateway import stalker_watch_runtime as watches
 
 MAX_NEW_PER_DAY = 32
 MAX_ACTIVE = 20
@@ -122,6 +123,10 @@ class Activity:
                 CREATE TABLE IF NOT EXISTS inbox(
                     seq INTEGER PRIMARY KEY, notice_id INTEGER NOT NULL UNIQUE);
             """)
+            db.execute("BEGIN IMMEDIATE")
+            if "text" not in {r[1] for r in db.execute("PRAGMA table_info(notice)")}:
+                db.execute("ALTER TABLE notice ADD COLUMN text TEXT")
+            watches.initialize(db)
 
     @contextmanager
     def db(self):
@@ -163,6 +168,7 @@ class Activity:
         count=1,
         quiet_start="22:00",
         quiet_end="07:00",
+        watch=None,
     ):
         scope.check()
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 1000:
@@ -174,8 +180,9 @@ class Activity:
             raise RuntimeError(
                 "Stalker reminders currently support the local Hermes scheduler only"
             )
-        spec = json.dumps(
-            dict(
+        if watch is not None and daily is None:
+            raise ValueError("Watch requires recurring cadence")
+        spec_data = dict(
                 text=text.strip(),
                 zone=zone,
                 schedule=schedule,
@@ -183,13 +190,14 @@ class Activity:
                 count=count,
                 start=quiet_start,
                 end=quiet_end,
-            ),
-            sort_keys=True,
-        )
+            )
         key = hashlib.sha256(
             json.dumps([scope.owner, scope.session, str(UUID(request_id))]).encode()
         ).hexdigest()
         with self.db() as db:
+            if watch is not None:
+                spec_data["watch"] = watches.bind(db, scope, watch)
+            spec = json.dumps(spec_data, sort_keys=True)
             row = db.execute("SELECT spec FROM topic WHERE id=?", (key,)).fetchone()
             if row and row["spec"] != spec:
                 raise ValueError("Request ID already used with a different reminder")
@@ -229,13 +237,21 @@ class Activity:
             row = self._owned(db, scope, key)
             spec = json.loads(row["spec"])
             job_id = row["job"]
+            watch = spec.get("watch")
+            if watch and not watches.authorized(db,row,watch):
+                watches.cancel(db,key,job_id)
+                return
             if row["state"] == "completed":
                 self._release(db, key, spec)
                 return
             if row["state"] == "registering":
                 if not isinstance(resolve_cron_scheduler(), InProcessCronScheduler):
                     raise RuntimeError("Local Hermes cron provider required")
-                _install_sentinel(self.home)
+                if watch:
+                    script = watches.install(self.home,key)
+                else:
+                    _install_sentinel(self.home)
+                    script = _SCRIPT
                 # The intent was committed first. If the bridge died after
                 # Hermes created the job, adopt exactly that job, never refire it.
                 tag = f"stalker:{key}:{row['generation']}"
@@ -247,7 +263,7 @@ class Activity:
                 if matches:
                     job = matches[0]
                     if not (
-                        job.get("script") == _SCRIPT
+                        job.get("script") == script
                         and job.get("no_agent") is True
                         and job.get("deliver") == "local"
                     ):
@@ -264,7 +280,7 @@ class Activity:
                             name=tag,
                             deliver="local",
                             no_agent=True,
-                            script=_SCRIPT,
+                            script=script,
                             **kwargs,
                         )
                     except ValueError:
@@ -296,6 +312,7 @@ class Activity:
             # failure state. Only confirmed completed executions can yield notices.
             runs = executions.list_executions(job_id=job_id, limit=500)
             changed_run = False
+            terminal_watch = False
             for r in reversed(runs):
                 status = r["status"]
                 at = r["finished_at"] or r["started_at"] or r["claimed_at"]
@@ -306,7 +323,9 @@ class Activity:
                     (key, r["id"], status, at),
                 )
                 changed_run = changed_run or bool(update.rowcount)
-                if status == "completed":
+                if status == "completed" and watch:
+                    terminal_watch = watches.consume(db,row,watch,r["id"],at) or terminal_watch
+                elif status == "completed":
                     # Daily reminders never double-notify on a DST fold.
                     day = (
                         datetime
@@ -340,6 +359,9 @@ class Activity:
                 )
             elif job["state"] in {"error", "paused"}:
                 state = "failed" if job["state"] == "error" else "paused"
+            if terminal_watch:
+                jobs.pause_job(job_id, reason="Stalker watch complete")
+                state = "completed"
             db.execute(
                 "UPDATE topic SET state=?,changed=? WHERE id=? AND (state<>? OR ?)",
                 (state, _now().isoformat(), key, state, changed_run),
@@ -361,7 +383,11 @@ class Activity:
             )
 
     def control(self, scope, key, action):
-        self.reconcile(scope, key)
+        # A watch cancellation must not release unseen source receipts first.
+        with self.db() as db:
+            watch = json.loads(self._owned(db,scope,key)["spec"]).get("watch")
+        if action != "cancel" or not watch:
+            self.reconcile(scope, key)
         with self.db() as db:
             row = self._owned(db, scope, key)
             state = row["state"]
@@ -421,13 +447,19 @@ class Activity:
             events = db.execute(
                 "SELECT id,status,at FROM event WHERE topic=? ORDER BY at,id", (key,)
             )
-            return {
+            spec = json.loads(r["spec"])
+            watch = spec.get("watch")
+            details = {
                 "id": key,
-                "title": json.loads(r["spec"])["text"],
+                "title": spec["text"],
                 "status": r["state"],
                 "changed": r["changed"],
                 "events": [dict(e) for e in events],
             }
+            if watch:
+                details["watch"] = {k: watch[k] for k in ("source","query","stop_when")}
+                details["watch"].update(daily=spec["daily"],count=spec["count"])
+            return details
 
     def refresh(self, scope):
         """Reconcile active intents and deferred notices, e.g. on bridge startup/return."""
@@ -486,7 +518,7 @@ class Activity:
         self.refresh(scope)
         with self.db() as db:
             rows = db.execute(
-                "SELECT i.seq,t.id,t.spec,n.at FROM topic t JOIN notice n "
+                "SELECT i.seq,t.id,t.spec,n.at,n.text FROM topic t JOIN notice n "
                 "ON n.topic=t.id JOIN inbox i ON i.notice_id=n.seq "
                 "WHERE t.owner=? AND t.session=? AND i.seq>? ORDER BY i.seq LIMIT ?",
                 (scope.owner, scope.session, after, limit),
@@ -496,7 +528,7 @@ class Activity:
                     "id": r["seq"],
                     "activity": r["id"],
                     "at": r["at"],
-                    "text": json.loads(r["spec"])["text"],
+                    "text": r["text"] if r["text"] is not None else json.loads(r["spec"])["text"],
                 }
                 for r in rows
             ]

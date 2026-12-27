@@ -40,6 +40,8 @@ def register(app, history, activity=None):
                     return await fn(req, AgentScope(owner, "agent", sid))
                 except (ValueError, TypeError, ZoneInfoNotFoundError, OverflowError):
                     return web.json_response({"error": "invalid_request"}, status=400)
+                except PermissionError:
+                    raise web.HTTPForbidden()
                 except KeyError:
                     raise web.HTTPNotFound()
                 except RuntimeError:
@@ -83,7 +85,7 @@ def register(app, history, activity=None):
         data = await body(
             req,
             ("request_id", "text", "zone"),
-            ("when", "daily", "count", "quiet_start", "quiet_end"),
+            ("when", "daily", "count", "quiet_start", "quiet_end", "watch"),
         )
         if not all(isinstance(data[k], str) for k in ("request_id", "text", "zone")):
             raise ValueError("Invalid strings")

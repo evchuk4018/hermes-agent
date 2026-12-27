@@ -1,7 +1,8 @@
 """Session-bound text uploads/artifacts. Opaque IDs are references, never grants.
 
 Only small UTF-8 text is supported. There is deliberately no file-path API,
-HTML/SVG/PDF renderer, network client, subprocess or local-Python fallback.
+HTML/SVG/PDF input renderer, network client, subprocess or local-Python fallback.
+A fixed report can be exported as a generated PDF artifact.
 """
 import asyncio
 import re
@@ -19,6 +20,46 @@ OWNER_FILES = 32
 RETENTION = 7 * 24 * 3600
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,74}\.txt\Z", re.ASCII | re.IGNORECASE)
 _RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\Z", re.IGNORECASE)
+
+
+def _mime(name, kind):
+    return "application/pdf" if kind == "artifact" and name == "Text summary.pdf" else "text/plain"
+
+
+def _summary_pdf(file_id, lines, words, chars, byte_count):
+    """Generate a tiny one-page PDF using only fixed text and validated counts.
+
+    No third-party renderer or PDF input is required. A fixed PDF 1.4
+    structure, standard Helvetica font and calculated xref offsets are enough.
+    """
+    if not re.fullmatch(r"[a-f0-9]{32}", file_id) or any(
+            type(n) is not int or not 0 <= n <= MAX_FILE
+            for n in (lines, words, chars, byte_count)):
+        raise ValueError("Invalid summary data")
+    rows = (f"Source file: {file_id}", f"Lines: {lines}", f"Words: {words}",
+            f"Characters: {chars}", f"UTF-8 bytes: {byte_count}")
+    stream = ("BT /F1 19 Tf 54 730 Td (Text summary) Tj /F1 12 Tf "
+              "0 -38 Td 22 TL " + " T* ".join(f"({row}) Tj" for row in rows)
+              + " ET\n").encode("ascii")
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources "
+        b"<< /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"endstream",
+    )
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(pdf)
+    pdf += f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode()
+    for offset in offsets[1:]:
+        pdf += f"{offset:010d} 00000 n \n".encode()
+    pdf += f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(pdf)
 
 
 class TextFiles:
@@ -47,6 +88,9 @@ class TextFiles:
             raise ValueError("Only UTF-8 text is supported") from None
         if any(ch not in "\r\n\t" and unicodedata.category(ch) in ("Cc", "Cf") for ch in text):
             raise ValueError("Unsafe control character")
+        return self._store(owner, thread, name, data, kind)
+
+    def _store(self, owner, thread, name, data, kind):
         now = int(self.clock())
         file_id = uuid.uuid4().hex
         with self.history.db() as db:
@@ -62,7 +106,7 @@ class TextFiles:
                              (file_id, name, kind, now + RETENTION, data, thread, owner))
             if not cur.rowcount:
                 raise Missing()
-        return {"id": file_id, "name": name, "type": "text/plain", "size": len(data),
+        return {"id": file_id, "name": name, "type": _mime(name, kind), "size": len(data),
                 "expires": now + RETENTION, "kind": kind}
 
     def listing(self, owner, thread):
@@ -73,7 +117,7 @@ class TextFiles:
                 WHERE t.id=? AND t.owner=? AND t.state='ready' AND f.expires>?
                 ORDER BY f.expires DESC,f.id LIMIT ?""",
                               (thread, owner, int(self.clock()), OWNER_FILES)).fetchall()
-        return [{**dict(row), "type": "text/plain"} for row in rows]
+        return [{**dict(row), "type": _mime(row["name"], row["kind"])} for row in rows]
 
     def read(self, owner, thread, file_id):
         with self.history.db() as db:
@@ -84,12 +128,19 @@ class TextFiles:
                 raise Missing()
             return row["name"], row["data"]
 
-    def summarize(self, owner, thread, file_id):
+    def summarize(self, owner, thread, file_id, *, fmt="text"):
         """Deterministic text analysis: never execute or interpret input instructions."""
-        _, raw = self.read(owner, thread, file_id)
+        name, raw = self.read(owner, thread, file_id)
+        if not _NAME.fullmatch(name) or fmt not in ("text", "pdf"):
+            raise ValueError("Unsupported summary format")
         text = raw.decode("utf-8")
         report = (f"Source file: {file_id}\nLines: {len(text.splitlines())}\n"
                   f"Words: {len(text.split())}\nCharacters: {len(text)}\nUTF-8 bytes: {len(raw)}\n")
+        if fmt == "pdf":
+            # Only digits and a server-generated ID enter PDF content; no
+            # filenames, submitted text, markup, paths or executable code.
+            data = _summary_pdf(file_id, len(text.splitlines()), len(text.split()), len(text), len(raw))
+            return self._store(owner, thread, "Text summary.pdf", data, "artifact")
         return self.save(owner, thread, "Text summary.txt", report.encode(), kind="artifact")
 
     def remove(self, owner, thread, file_id):
@@ -151,14 +202,16 @@ def file_routes(files):
             name, data = await asyncio.to_thread(files.read, *ids(req), req.match_info["fid"])
         except Missing:
             raise web.HTTPNotFound() from None
-        return web.Response(body=data, content_type="text/plain", charset="utf-8",
+        mime = _mime(name, "artifact")
+        return web.Response(body=data, content_type=mime, charset="utf-8" if mime == "text/plain" else None,
                             headers={**headers, "Content-Disposition": f'attachment; filename="{name}"',
                                      "Content-Security-Policy": "default-src 'none'; sandbox"})
 
     @routes.post(prefix + "/{fid}/summary")
     async def summarize(req):
         try:
-            result = await asyncio.to_thread(files.summarize, *ids(req), req.match_info["fid"])
+            result = await asyncio.to_thread(files.summarize, *ids(req), req.match_info["fid"],
+                                             fmt=req.query.get("format", "text"))
         except Missing:
             raise web.HTTPNotFound() from None
         except ValueError as exc:

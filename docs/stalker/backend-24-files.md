@@ -90,3 +90,14 @@ Only then conduct a real benign Python/PDF integration test (known input,
 actual output separately downloaded, negative cross-session access,
 timeout, cancellation, no host/network visibility). The present tests
 prove disabled behavior only; nothing was executed inside a container.
+
+### Fixed PDF summary artifact
+
+The existing explicit text-summary action now requests a PDF report. The
+authenticated summary endpoint accepts `?format=pdf`; the default text
+artifact remains compatible with older callers. Generated PDF uses a bounded
+one-page structure containing only computed counts and the opaque source ID.
+Uploaded bytes are never interpreted as PDF, and no user text is interpolated
+into PDF commands. It uses the same owner/session quota, retention and
+download authorization; responses are attachments with no-store headers.
+Arbitrary PDF input, arbitrary code, and isolated Python remain unavailable.

@@ -69,6 +69,27 @@ def test_http_upload_download_delete_and_cross_session_not_found(setup_db):
             assert artifact["kind"] == "artifact" and artifact["name"] == "Text summary.txt"
             actual = await client.get(path + "/" + artifact["id"])
             assert actual.status == 200 and b"Words: 2\n" in await actual.read()
+            pdf_report = await client.post(url + "/summary?format=pdf")
+            assert pdf_report.status == 201
+            pdf = await pdf_report.json()
+            assert pdf["kind"] == "artifact" and pdf["type"] == "application/pdf"
+            assert pdf["name"] == "Text summary.pdf"
+            pdf_url = path + "/" + pdf["id"]
+            download = await client.get(pdf_url)
+            data = await download.read()
+            assert download.headers["Content-Type"] == "application/pdf"
+            assert download.headers["Content-Disposition"] == 'attachment; filename="Text summary.pdf"'
+            assert data.startswith(b"%PDF-1.4") and data.endswith(b"%%EOF\n")
+            assert b"(Words: 2)" in data and b"hello world" not in data
+            # xref and stream offsets refer to the generated objects, not
+            # a hardcoded byte position. No outside PDF bytes enter storage.
+            xref = int(data.split(b"startxref\n")[1].splitlines()[0])
+            assert data[xref:].startswith(b"xref\n")
+            fresh = TextFiles(History(hist.path)).listing("eva", ids["chat"])
+            assert next(item for item in fresh if item["id"] == pdf["id"])["type"] == "application/pdf"
+            assert (await client.get(pdf_url.replace(ids["chat"], ids["private"]))).status == 404
+            assert (await client.post(pdf_url + "/summary?format=pdf")).status == 400
+            assert (await client.post(url + "/summary?format=html")).status == 400
             assert (await client.delete(url)).status == 204
             assert (await client.get(url)).status == 404
     asyncio.run(scenario())

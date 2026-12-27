@@ -8,7 +8,7 @@ export const MAX_STALKER_FILE = 256 * 1024
 export interface LiveTextFile extends StalkerAttachment {
   sessionId: string
   sizeBytes: number
-  kind: 'text/plain'
+  kind: 'text/plain' | 'application/pdf'
   fileKind: 'upload' | 'artifact'
   expiresAt: number
 }
@@ -26,14 +26,15 @@ export function fileDownloadHref(file: StalkerAttachment): string | undefined {
 function validateFile(sessionId: string, value: unknown): LiveTextFile {
   const row = value as Record<string, unknown> | null
   if (!row || typeof row.id !== 'string' || !fileRe.test(row.id) ||
-      typeof row.name !== 'string' || !nameRe.test(row.name) ||
+      typeof row.name !== 'string' || !((row.type === 'text/plain' && nameRe.test(row.name)) ||
+        (row.type === 'application/pdf' && row.name === 'Text summary.pdf' && row.kind === 'artifact')) ||
       typeof row.size !== 'number' || !Number.isInteger(row.size) ||
       row.size < 1 || row.size > MAX_STALKER_FILE ||
-      row.type !== 'text/plain' || (row.kind !== 'upload' && row.kind !== 'artifact') ||
+      (row.type !== 'text/plain' && row.type !== 'application/pdf') || (row.kind !== 'upload' && row.kind !== 'artifact') ||
       typeof row.expires !== 'number' || !Number.isSafeInteger(row.expires)) {
     throw Error('Stalker returned an invalid file reference.')
   }
-  return {id: row.id, sessionId, name: row.name, sizeBytes: row.size, kind: 'text/plain',
+  return {id: row.id, sessionId, name: row.name, sizeBytes: row.size, kind: row.type,
     fileKind: row.kind, expiresAt: row.expires}
 }
 
@@ -78,6 +79,6 @@ export async function removeTextFile(file: LiveTextFile): Promise<void> {
 export async function summarizeTextFile(file: LiveTextFile): Promise<LiveTextFile> {
   const path = fileDownloadHref(file)
   if (!path) throw Error('Invalid file reference.')
-  const response = await request(path + '/summary', {method:'POST'})
+  const response = await request(path + '/summary?format=pdf', {method:'POST'})
   return validateFile(file.sessionId, await response.json())
 }

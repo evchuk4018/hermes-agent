@@ -16,13 +16,13 @@ it('only accepts session file references, not externally supplied paths', () => 
 it('rehydrates real file metadata and posts summaries to exact session', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({files:[valid]}), {status:200}))
-    .mockResolvedValueOnce(new Response(JSON.stringify({...valid, kind:'artifact'}), {status:201}))
+    .mockResolvedValueOnce(new Response(JSON.stringify({...valid, name:'Text summary.pdf', type:'application/pdf', kind:'artifact'}), {status:201}))
   vi.stubGlobal('fetch', fetcher)
   const [file] = await listTextFiles(sid)
   expect(file).toMatchObject({id:fid, sessionId:sid, kind:'text/plain', fileKind:'upload'})
-  expect((await summarizeTextFile(file)).fileKind).toBe('artifact')
+  expect(await summarizeTextFile(file)).toMatchObject({fileKind:'artifact',kind:'application/pdf',name:'Text summary.pdf'})
   expect(fetcher.mock.calls[0][0]).toBe(root)
-  expect(fetcher.mock.calls[1][0]).toBe(root + '/' + fid + '/summary')
+  expect(fetcher.mock.calls[1][0]).toBe(root + '/' + fid + '/summary?format=pdf')
   expect(fetcher.mock.calls[1][1]).toMatchObject({method:'POST',credentials:'same-origin',redirect:'error'})
 })
 it('refuses invalid uploads and server-returned references', async () => {

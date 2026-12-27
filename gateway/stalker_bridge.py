@@ -111,6 +111,7 @@ class Hermes:
                 or not isinstance(auth, dict) or auth.get("type") != "bearer" or auth.get("required") is not True
                 or not isinstance(features, dict) or any(features.get(f) is not True for f in
                 ("session_resources", "session_chat", "session_model_lock"))
+                or (self.config.stalker_bridge_token is not None and features.get("stalker_private_admission") is not True)
                 or not isinstance(models.get("data"), list) or not any(
                     isinstance(m, dict) and m.get("id") == caps.get("model") and bool(m.get("id")) for m in models["data"])):
             raise Fault(503, "incompatible")

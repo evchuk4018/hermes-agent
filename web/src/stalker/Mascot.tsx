@@ -99,12 +99,12 @@ function useGaze(active: boolean) {
   return button
 }
 
-export function Mascot({ open, active }: { open: () => void; active: boolean }) {
+export function Mascot({ open, active, decorative = false }: { open?: () => void; active: boolean; decorative?: boolean }) {
   const ref = useGaze(active)
   const id = useId()
   return (
-    <button type="button" ref={ref} className="activity-frog" aria-label="Open Activity"
-      aria-haspopup="dialog" onClick={open} disabled={!active} aria-hidden={!active}>
+    <button type="button" ref={ref} className="activity-frog" aria-label={decorative ? undefined : "Open Activity"}
+      aria-haspopup={decorative ? undefined : "dialog"} onClick={open} disabled={!active || decorative} aria-hidden={!active || decorative}>
       <svg viewBox="0 0 140 120" aria-hidden>
         <defs>
           <radialGradient id={id + 'lime'} cx="42%" cy="32%" r="72%">

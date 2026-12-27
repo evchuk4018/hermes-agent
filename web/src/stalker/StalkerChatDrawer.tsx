@@ -19,7 +19,7 @@ interface Props {
   threads: DrawerThread[]
   selected: string
   onSelect: (id: string) => void
-  onNew: () => void
+  onNew?: () => void
   children: ReactNode
   onRename?: (id: string, title: string) => void
   onPin?: (id: string) => void
@@ -464,9 +464,9 @@ export function StalkerChatDrawer({
             {!matched.length && <p className="stalker-drawer-empty">{query ? 'No matching chats' : 'No chats yet'}</p>}
           </div>
           <footer className="stalker-drawer-footer">
-            <button className="stalker-drawer-new" onClick={() => { onNew(); dismiss() }} aria-label="New chat">
+            {onNew && <button className="stalker-drawer-new" onClick={() => { onNew(); dismiss() }} aria-label="New chat">
               <SquarePen size={21} strokeWidth={2.3}/><span>New</span>
-            </button>
+            </button>}
             <div className="stalker-drawer-footer-tools">
               <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={onSettings}><Settings size={22}/></button>
               <button className="stalker-drawer-icon" aria-label="Search chats" onClick={startSearch}><Search size={23}/></button>

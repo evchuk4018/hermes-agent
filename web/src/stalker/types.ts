@@ -56,6 +56,7 @@ export interface StalkerSendPayload {
 }
 
 export interface StalkerComposerProps {
+  textOnly?: boolean;
   value: string;
   onValueChange: (value: string) => void;
   onFocus?: () => void;

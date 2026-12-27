@@ -4,15 +4,26 @@ import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const root = import.meta.dirname
-const outDir = root + '/dist'
+const live = process.argv.includes('--live')
+const outDir = root + (live ? '/dist-live' : '/dist')
 await build({
   root,
   configFile: false,
   base: './',
   publicDir: 'static',
-  plugins: [react()],
+  plugins: [react(), { name: 'stalker-mode', transformIndexHtml(html) {
+    return live ? html.replace('<title>Stalker · Demo</title>', '<meta name="stalker-mode" content="live"><title>Stalker</title>') : html
+  }}],
   build: { outDir, emptyOutDir: true }
 })
+
+if (live) {
+  const path = outDir + '/manifest.webmanifest'
+  const manifest = JSON.parse(await readFile(path, 'utf8'))
+  manifest.description = 'Personal Stalker assistant'
+  await writeFile(path, JSON.stringify(manifest))
+  process.exit(0) // Authenticated live pages and messages are never precached.
+}
 
 // Only files from this clean, isolated build can enter the shell. Pin every
 // byte so a redirect, login page or partially published release fails closed.

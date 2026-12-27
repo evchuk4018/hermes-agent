@@ -25,10 +25,20 @@ def thread(row):
     return {'id':row['id'], 'mode':row['mode'], 'title':row['title'], 'readId':row['read_id']}
 
 
+def _pins(lock):
+    return (lock.get('_runtimeProvider') or lock['provider'],lock.get('_runtimeModel') or lock['model'])
+
+
+def _confirmed(runtime, expected):
+    return isinstance(runtime,dict) and runtime.get('model_lock')=='confirmed' and (
+        runtime.get('provider'),runtime.get('model'))==tuple(expected)
+
+
 class Engine:
     def __init__(self, history, summarize=None):
         self.history, self.runs, self.summarize = history, Runs(history), summarize
         self.tasks, self.stops = {}, {}
+        self.on_stop = None
 
     async def provision(self, remote, owner, mode):
         row = await asyncio.to_thread(self.history.allocate, owner, mode)
@@ -40,7 +50,7 @@ class Engine:
     async def start(self, remote, owner, sid, request, text, lock):
         if not isinstance(lock,dict) or not lock.get('model') or not lock.get('provider') or lock.get('require_model_lock') is not True:
             raise ValueError('A confirmed, server-selected model route is required')
-        route = json.dumps([lock['provider'], lock['model']], separators=(',', ':'))
+        route = json.dumps([lock['provider'], lock['model'], *_pins(lock)], separators=(',', ':'))
         baseline = await remote.baseline(sid)
         row, new = await asyncio.to_thread(self.runs.reserve, owner, sid, request, text, route, baseline)
         if new:
@@ -57,8 +67,9 @@ class Engine:
                 # Hermes' locked-session contract, never trust user fields.
                 if name == 'assistant.completed':
                     runtime = event.get('runtime') or {}
-                    if runtime.get('model_lock') != 'confirmed':
-                        raise RemoteError(502)
+                    if not _confirmed(runtime, _pins(lock)):
+                        await asyncio.to_thread(self.runs.update, owner, rid, status='failed', output='')
+                        return
                 summary = (self.summarize(event.get('runtime'), event.get('usage'), cost=event.get('cost'))
                            if self.summarize and name=='run.completed' else None)
                 await asyncio.to_thread(self.runs.ingest, owner, rid, name, event, usage=summary)
@@ -88,7 +99,9 @@ class Engine:
             else:
                 if status.get('session_id') == row['thread'] and status.get('run_id') == row['upstream']:
                     value = status.get('status')
-                    if value in TERMINAL:
+                    if value=='completed' and not _confirmed(status.get('runtime'), json.loads(row['route_id'])[-2:]):
+                        await asyncio.to_thread(self.runs.update, owner, rid, status='interrupted', output='')
+                    elif value in TERMINAL:
                         await asyncio.to_thread(self.runs.update, owner, rid, status=value,
                                                 output=status.get('output') if value=='completed' else None)
                     elif value in ('queued','running','stopping'):
@@ -110,6 +123,8 @@ class Engine:
             return view(row)
         if not row['upstream'] and rid not in self.tasks:
             raise Conflict('No stop target; inspect history before retrying')
+        if self.on_stop is not None:
+            await asyncio.to_thread(self.on_stop, owner, rid)
         await asyncio.to_thread(self.runs.update, owner, rid, status='stopping')
         if rid not in self.stops:
             async def send():

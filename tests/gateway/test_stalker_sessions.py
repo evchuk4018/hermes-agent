@@ -163,7 +163,13 @@ async def test_native_stop_vs_structured_failure(tmp_path):
         sid=await create(cli)
         r=await submit(cli,sid)
         await state(cli,r['id'],lambda s:s['text']=='partial')
+        cancelled_tickets=[]
+        def cancel_pending(owner,rid):
+            assert engine.runs.get(owner,rid)['status']=='running'
+            cancelled_tickets.append(rid)
+        engine.on_stop=cancel_pending
         await body(await cli.post('/api/stalker/runs/'+r['id']+'/stop'))
+        assert cancelled_tickets==[r['id']]
         cancelled=await state(cli,r['id'],lambda s:s['status']=='cancelled')
         assert cancelled['text']=='partial'
         failed=await submit(cli,sid,'bad','retry')

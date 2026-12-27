@@ -4840,6 +4840,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     session_id=effective_session_id,
                     usage=usage,
                     output=final_response,
+                    runtime=effective_runtime,
                     last_event="run.completed",
                     **({"pending_steer": pending_steer} if pending_steer else {}),
                 )

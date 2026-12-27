@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {StalkerLiveFiles,useSessionFiles} from './StalkerLiveFiles'
+import type {SelectedQuote} from './RecallSettings'
 import {LiveRunApprovals} from './LiveRunApprovals'
 import {agentNotices} from './live-activity'
 import {ConnectionNotice,useConnection} from './connection'
@@ -9,8 +10,8 @@ import {StalkerMessageFeed} from './StalkerMessageFeed'
 import {accept,activeRun,api,history,project,readLocal,writeLocal,type Snapshot,type Thread} from './live-sessions'
 import type {StalkerMessage,StalkerModelOption} from './types'
 
-interface Props {thread:Thread; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void; onRouteAccepted?:()=>void}
-export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,models,onModelSelect,onRouteAccepted}:Props){
+interface Props {thread:Thread;quote?:SelectedQuote;clearQuote?:()=>void; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void; onRouteAccepted?:()=>void}
+export function StalkerSessionPanel({thread,quote,clearQuote,onFocus,onActivity,selectedRoute,models,onModelSelect,onRouteAccepted}:Props){
   const connection=useConnection()
   const {id:sid,mode}=thread
   const store=useSessionFiles(sid)
@@ -52,7 +53,7 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       else assign(accept(active.current,latest,sid))
       // An uncertain POST may have been accepted while this browser was offline.
       if(readLocal(sid+':receipt')===latest.requestId){
-        writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');onRouteAccepted?.()
+        writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');writeLocal(sid+':pending-quote','');onRouteAccepted?.()
         if(readLocal(sid+':draft')===latest.prompt){setDraft('');writeLocal(sid+':draft','')}
       }
     }
@@ -116,6 +117,10 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     // Reuse this ID after ambiguous transport failure; never blindly POST on mount/reconnect.
     const prior=readLocal(sid+':receipt'),priorText=readLocal(sid+':pending-text')
     if(prior&&priorText!==text){setError('Check the previous send before changing it.');return}
+    const recall=quote&&mode==='agent'&&quote.agentId===sid?{query:quote.query,quotes:[{session_id:quote.session_id,message_id:quote.message_id,
+      revision:quote.revision,text:quote.text}]}:undefined
+    const quoteKey=quote?JSON.stringify([quote.session_id,quote.message_id,quote.revision,quote.query]):''
+    if(prior&&readLocal(sid+':pending-quote')!==quoteKey){setError('Check the prior send before changing its quote.');return}
     const requestId=prior||crypto.randomUUID()
     try{
       issued.current=true;setSending(true);setError('')
@@ -123,10 +128,11 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       if(!routeId)throw Error('Choose an available model in Settings.')
       if(!alive.current)return
       writeLocal(sid+':receipt',requestId);writeLocal(sid+':pending-text',text);writeLocal(sid+':pending-route',routeId)
-      const next=await api<Snapshot>('/sessions/'+sid+'/runs','POST',{requestId,text,...(routeId?{routeId}:{})})
-      writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');writeLocal(sid+':draft','')
+      writeLocal(sid+':pending-quote',quoteKey)
+      const next=await api<Snapshot>('/sessions/'+sid+'/runs','POST',{requestId,text,...(routeId?{routeId}:{}),...(recall?{recall}:{})})
+      writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');writeLocal(sid+':pending-quote','');writeLocal(sid+':draft','')
       if(alive.current)onRouteAccepted?.()
-      if(alive.current){++refreshSeq.current;setDraft('');assign(next);follow.current=true;onActivity()}
+      if(alive.current){++refreshSeq.current;setDraft('');assign(next);if(recall)clearQuote?.();follow.current=true;onActivity()}
     }catch(e){if(alive.current)setError(e instanceof Error?e.message:'No verified receipt.')}
     finally{issued.current=false;if(alive.current)setSending(false)}
   }
@@ -155,6 +161,9 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       <StalkerLiveFiles files={store.files} disabled={store.busy||!!watch} onSummarize={store.summarize} onRemove={store.remove}/>
     </div></div></div>
     {notice&&<div className="stalker-error" role="alert">{notice} <button className="stalker-text-button" onClick={()=>setGeneration(n=>n+1)}>Refresh</button></div>}
+    {quote&&mode==='agent'&&<div className="stalker-attachments" aria-label="Quoted for next Agent message">
+      <span className="stalker-attachment-chip"><q>{quote.text}</q> <small>{quote.title} · {quote.message_id}</small> <button type="button" onClick={clearQuote} aria-label="Remove quote">×</button></span>
+    </div>}
     <ConnectionNotice/>
     {ready&&<StalkerComposer sendDisabled={connection?.state==='disconnected'} onAttach={store.attach} active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
       onFocus={()=>onFocus(true)} onBlur={()=>onFocus(false)} status={watch?'generating':sending?'sending':'idle'}

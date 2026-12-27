@@ -110,3 +110,8 @@
 .stalker-provider-heading { margin-top: 14px; border-top: 1px solid #363636; }
 .stalker-provider-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .stalker-provider-row select { min-width: 0; width: 70%; height: 38px; background: #2c2c2c; color: inherit; border: 0; border-radius: 10px; font: inherit; padding: 0 8px; text-overflow: ellipsis; }
+
+.stalker-settings .stalker-recall form { display: grid; align-items: stretch; }
+.stalker-settings .stalker-recall input[type=text],
+.stalker-settings .stalker-recall input:not([type]) { width: 60%; max-width: 100%; box-sizing: border-box; }
+.stalker-recall p, .stalker-recall q { overflow-wrap: anywhere; }

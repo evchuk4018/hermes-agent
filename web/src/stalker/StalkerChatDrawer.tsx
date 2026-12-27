@@ -12,7 +12,7 @@ export interface DrawerThread {
   pinned: boolean
 }
 interface Props {
-  onSettings: () => void
+  onSettings: (dismiss: () => void) => void
   enabled: boolean
   activeTab: StalkerTab
   onSelectTab: (tab: StalkerTab) => void
@@ -471,7 +471,7 @@ export function StalkerChatDrawer({
               <SquarePen size={21} strokeWidth={2.3}/><span>New</span>
             </button>}
             <div className="stalker-drawer-footer-tools">
-              <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={onSettings}><Settings size={22}/></button>
+              <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={() => onSettings(dismiss)}><Settings size={22}/></button>
               <button className="stalker-drawer-icon" aria-label="Search chats" onClick={startSearch}><Search size={23}/></button>
               <button className="stalker-drawer-close" aria-label="Close chat history" ref={close} onClick={e => {
                 dismiss()

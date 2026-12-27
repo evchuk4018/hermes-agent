@@ -1,4 +1,6 @@
 import { StalkerLiveWorkspace } from './StalkerLiveWorkspace'
+import { RecallSettings, type SelectedQuote } from './RecallSettings'
+import type { Thread } from './live-sessions'
 import { ProviderSettings } from './provider-settings'
 import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
@@ -73,6 +75,9 @@ function HistoryPanel(props: StalkerFixturePanelProps) {
 function LiveLayer({children}: {children: ReactNode; active: boolean}) { return <>{children}</> }
 export function StalkerComposerPreview({ children, live = false }: { children?: ReactNode; live?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [memoryThread,setMemoryThread]=useState<Thread>()
+  const [quote,setQuote]=useState<SelectedQuote>()
+  const [settingsOpenSeq,setSettingsOpenSeq]=useState(0)
   const [preferences, setPreferences] = useState(readPreferences)
   const [saved, setSaved] = useState(true)
   const [pulse] = useState(createPulse)
@@ -187,10 +192,12 @@ export function StalkerComposerPreview({ children, live = false }: { children?: 
       <Settings dialog={dialog} value={preferences} saved={saved} onChange={next => {
         setPreferences(next)
         setSaved(savePreferences(next))
-      }}>{live && <ProviderSettings />}{children}</Settings>
+      }}>{live && <ProviderSettings />}{live&&memoryThread&&<RecallSettings key={settingsOpenSeq} thread={memoryThread}
+        onQuote={q=>{setQuote(q);dialog.current?.close()}}/>}{children}</Settings>
       <Layer active={activeTab === 'agent'}>
       {live ? <StalkerLiveWorkspace activeTab={activeTab} onTab={handleSelectTab} suppressed={navSuppressed}
-        onFocus={handleFocusChange} onSettings={() => dialog.current?.showModal()} /> : <StalkerChatDrawer
+        onFocus={handleFocusChange} quote={quote} clearQuote={()=>setQuote(undefined)}
+        onSettings={t=>{setMemoryThread(t);setSettingsOpenSeq(n=>n+1);dialog.current?.showModal()}} /> : <StalkerChatDrawer
         onSettings={() => dialog.current?.showModal()}
         enabled
         activeTab={activeTab}

@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react'
 import {ConnectionNotice,useConnection} from './connection'
+import type {SelectedQuote} from './RecallSettings'
 import {ActivityLayer} from './StalkerActivity'
 import {StalkerBottomNav} from './StalkerBottomNav'
 import {StalkerChatDrawer} from './StalkerChatDrawer'
@@ -13,8 +14,8 @@ function RoutedSessionPanel(props: ComponentProps<typeof StalkerSessionPanel>) {
   return <StalkerSessionPanel {...props} {...selection} onRouteAccepted={clearOverride}/>
 }
 
-interface Props {activeTab:StalkerTab;onTab:(tab:StalkerTab)=>void;onFocus:(tab:StalkerTab,focus:boolean)=>void;onSettings:()=>void;suppressed:boolean}
-export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppressed}:Props){
+interface Props {activeTab:StalkerTab;onTab:(tab:StalkerTab)=>void;onFocus:(tab:StalkerTab,focus:boolean)=>void;onSettings:(thread?:Thread)=>void;suppressed:boolean;quote?:SelectedQuote;clearQuote?:()=>void}
+export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppressed,quote,clearQuote}:Props){
   const connection=useConnection()
   const [agent,setAgent]=useState<Thread>(),[rows,setRows]=useState<Thread[]>([]),[query,setQuery]=useState('')
   const [chat,setChat]=useState<Thread>(),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
@@ -62,7 +63,7 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
     return()=>{window.removeEventListener('focus',reload);window.removeEventListener('online',reload)}},[reload])
   useEffect(()=>{if(connection?.recovery)reload()},[connection?.recovery,reload])
   const shown=activeTab==='agent'?agent:chat
-  return <ActivityLayer key={agent?.id??'unbound'} active={activeTab==='agent'} liveSession={agent?.id??''}><StalkerChatDrawer enabled activeTab={activeTab} onSelectTab={onTab} onSettings={onSettings}
+  return <ActivityLayer key={agent?.id??'unbound'} active={activeTab==='agent'} liveSession={agent?.id??''}><StalkerChatDrawer enabled activeTab={activeTab} onSelectTab={onTab} onSettings={dismiss=>{dismiss();onSettings(shown)}}
     threads={rows.map(r=>({id:r.id,title:r.title,preview:'',searchable:'',pinned:false}))}
     selected={chat?.id??''} onQuery={setQuery}
     onSelect={id=>{const r=rows.find(x=>x.id===id);if(r){select(r);onTab('chat')}}}
@@ -70,7 +71,7 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
     onRename={(id,title)=>{void api('/chats/'+id,'PATCH',{title}).then(reload,()=>setError('Couldn’t rename the chat.'))}}
     onDelete={id=>{void api('/chats/'+id,'DELETE',{confirm:id}).then(reload,()=>setError('Couldn’t delete the chat.'))}}>
     <div className="stalker-preview-panels">
-      {shown?<RoutedSessionPanel key={shown.id} thread={shown} onActivity={reload} onFocus={focused=>onFocus(activeTab,focused)}/>:
+      {shown?<RoutedSessionPanel key={shown.id} thread={shown} quote={shown.mode==='agent'&&quote?.agentId===shown.id?quote:undefined} clearQuote={clearQuote} onActivity={reload} onFocus={focused=>onFocus(activeTab,focused)}/>:
         <section className="stalker-panel" role="tabpanel" aria-label={activeTab} data-active>
           <div className="stalker-panel-scroll-region"/>
           <ConnectionNotice/>

@@ -8,6 +8,7 @@ import asyncio
 
 from aiohttp import web
 
+from gateway.stalker_recall_settings import settings_route
 from gateway.stalker_context import ScopedRecall
 from gateway.stalker_files import TextFiles, file_routes
 from gateway.stalker_recall_routes import recall_routes
@@ -29,7 +30,9 @@ def register_context(app, history, *, sessions=None, recall=None):
     if sessions is not None:
         if not sessions.read_only:
             raise ValueError("Recall requires an explicitly bound read-only SessionDB")
-        app.add_routes(recall_routes(recall or ScopedRecall(history, sessions)))
+        recall=recall or ScopedRecall(history,sessions)
+        app.add_routes(recall_routes(recall))
+        app.add_routes([settings_route(recall)])
     return files
 
 

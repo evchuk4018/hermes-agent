@@ -238,6 +238,8 @@ async def test_provider_settings_api_requires_owner_and_never_accepts_raw_transp
         assert (await ok.json())["defaults"]["coding"] == "remote"
         assert (await routes.admit({"owner": "owner"}, {"owner":"owner","mode":"coding"}, None))["model"] == "remote"
         assert (await routes.admit({"owner": "owner"}, {"owner":"owner","mode":"coding"}, "local"))["model"] == "local"
+        pin = await routes.admit({"owner": "owner"}, {"owner":"owner", "mode":"coding"}, "local")
+        assert pin["_runtimeModel"] == "small/bench" and pin["_runtimeProvider"] == "custom:desk"
         with pytest.raises(web.HTTPNotFound):
             await routes.admit({"owner":"owner"}, {"owner":"foreign","mode":"coding"}, "remote")
 

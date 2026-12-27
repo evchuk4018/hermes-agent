@@ -88,3 +88,18 @@ produce the receipt. Persist outcome and outbox together upon approved
 connector invocation, using existing native scheduling, not another loop.
 No connector invocation, watcher endpoint or claims of live proactive
 research are present in this slice.
+
+### Reproducible browser QA
+
+From the integrated repository containing the actual #20 history registry,
+install optional Playwright test dependencies and a supported local Chromium.
+Run `STALKER_QA_CHROMIUM=/path/to/chromium python docs/stalker/reviews/backend-25-browser-qa.py`
+with workspace JS dependencies installed. The harness runs on an ephemeral
+loopback listener and disposable Hermes profile, uses the existing Activity
+component plus real History registry, and authenticates with a test-only
+middleware (not a replacement for #18). It opens a 390×844 Chromium view,
+uses the form to schedule, closes the tab, triggers a genuine Hermes cron tick,
+advances the quiet-hours *policy* clock to daylight, reopens/reloads and checks
+the same notice ID without duplicates. It then creates and cancels another
+reminder using browser controls. The local execution passed. No physical device,
+provider call, external account, or deployed Stalker was involved.

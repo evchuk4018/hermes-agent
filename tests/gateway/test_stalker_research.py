@@ -166,3 +166,88 @@ async def test_actual_composed_edge_research_is_owner_scoped_and_default_unavail
         assert provider.calls == [(payload["query"], 5)]
         assert (await client.post(decision, headers=headers, auth=auth, json={"choice":"once"})).status == 404
         assert provider.calls == [(payload["query"], 5)]
+
+
+@pytest.mark.asyncio
+async def test_named_registry_binding_exact_scope_no_global_fallback_or_replacement(tmp_path):
+    import secrets
+    import aiohttp
+    from agent.web_search_registry import register_provider, restore_registration, snapshot_registration
+    from gateway.stalker_bridge import Config, create_app
+    from gateway.stalker_history import History
+    from gateway.stalker_search_binding import NamedSearchBinding, workspace_research_scope
+    from gateway.stalker_sources import SearchUnavailable
+
+    class NamedFixture(FixtureProvider):
+        name = "stalker-named-test"
+
+    directory = tmp_path / "private"
+    scope = workspace_research_scope(directory)
+    fixture, global_provider, replacement = NamedFixture(), NamedFixture(), NamedFixture()
+    old_global = snapshot_registration(fixture.name)
+    register_provider(global_provider)
+    try:
+        # Even the same-named GLOBAL entry cannot satisfy a missing scoped entry.
+        with pytest.raises(SearchUnavailable):
+            NamedSearchBinding.bind(fixture.name, scope=scope, fixture=True)
+        with pytest.raises(ValueError):
+            NamedSearchBinding.bind(fixture.name, scope=None, fixture=True)
+        register_provider(fixture, scope=scope)
+        binding = NamedSearchBinding.bind(fixture.name, scope=scope, fixture=True)
+
+        dist = tmp_path / "dist-live"
+        dist.mkdir()
+        (dist / "index.html").write_text('<meta name="stalker-mode" content="live">')
+        config = Config("http://127.0.0.1:4174", "http://127.0.0.1:1", None, None,
+                        secrets.token_urlsafe(32), secrets.token_urlsafe(32), stalker_bridge_token=secrets.token_urlsafe(32))
+        with pytest.raises(ValueError, match="not bound to this workspace"):
+            create_app(config, dist, state_dir=tmp_path / "wrong-workspace", named_research_provider=binding)
+        app = create_app(config, dist, state_dir=directory, named_research_provider=binding)
+        history = History(directory / "history.db")
+        sid = history.allocate("owner", "agent")["id"]
+        history.mark_ready("owner", sid)
+        root = f"/api/stalker/sessions/{sid}/research/proposals"
+        headers = {"Host":"127.0.0.1:4174", "Origin":config.origin}
+        auth = aiohttp.BasicAuth("owner", config.password)
+        async with TestClient(TestServer(app)) as client:
+            async def propose(query):
+                response = await client.post(root, headers=headers, auth=auth, json={"query":query})
+                assert response.status == 201
+                result = await response.json()
+                assert result["destination"] == fixture.name and result["fixture"] is True
+                assert result["query"] == query
+                return root + "/" + result["requestId"] + "/decision"
+
+            path = await propose("named query")
+            assert not fixture.calls and not global_provider.calls
+            denied = await client.post(path, headers=headers, auth=auth, json={"choice":"once","provider":"other"})
+            assert denied.status == 400
+            approved = await client.post(path, headers=headers, auth=auth, json={"choice":"once"})
+            assert approved.status == 200
+            assert (await approved.json())["provider"] == fixture.name
+            assert fixture.calls == [("named query",5)]
+            assert not global_provider.calls
+            # A new registration under the same name is not the approved object.
+            pending = await propose("no replacement")
+            register_provider(replacement, scope=scope)
+            response = await client.post(pending, headers=headers, auth=auth, json={"choice":"once"})
+            assert response.status == 503
+            assert not replacement.calls and not global_provider.calls
+            assert fixture.calls == [("named query",5)]
+            # Revocation denies new proposals rather than using global or default.
+            response = await client.post(root, headers=headers, auth=auth, json={"query":"still unavailable"})
+            assert response.status == 503
+            # Restoring old registration cannot make the consumed ticket replay.
+            register_provider(fixture, scope=scope)
+            assert (await client.post(pending, headers=headers, auth=auth, json={"choice":"once"})).status == 404
+            # Failure from the selected provider never tries another available backend.
+            fixture.fail = True
+            failed = await propose("provider failed")
+            assert (await client.post(failed, headers=headers, auth=auth, json={"choice":"once"})).status == 503
+            assert fixture.calls[-1] == ("provider failed",5)
+            assert not replacement.calls and not global_provider.calls
+    finally:
+        scoped = snapshot_registration(fixture.name, scope=scope)
+        if scoped is not None:
+            restore_registration(fixture.name, scoped, None, scope=scope)
+        restore_registration(fixture.name, global_provider, old_global)

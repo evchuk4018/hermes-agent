@@ -1,12 +1,12 @@
 """Explicit owner-reviewed public research through a server-supplied fixture.
 
 Mount behind the existing origin/owner guard. No model callback, auto-search,
-provider selection, credential setup, or real provider dispatch is exposed.
-A production workspace without an independently approved provider stays
-unavailable; even the fixture is opt-in by trusted test code.
+provider selection or credential setup is exposed. A production workspace
+without an explicitly provisioned named binding stays unavailable; the
+direct synthetic fixture is opt-in by trusted test code.
 """
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import threading
 import uuid
@@ -16,6 +16,7 @@ from aiohttp import web
 from agent.web_search_provider import WebSearchProvider
 from gateway.stalker_history import Missing
 from gateway.stalker_sources import PublicSearch, SearchUnavailable, validate_public_query
+from gateway.stalker_search_binding import NamedSearchBinding
 from hermes_cli.stalker_permissions import Action, Scope
 
 
@@ -25,23 +26,37 @@ class Proposal:
     action: Action
     query: str
     ticket: str
+    provider: WebSearchProvider = field(repr=False)
+    destination: str
+    fixture: bool
 
 
 class ResearchReview:
-    def __init__(self, history, ledger, *, fixture_provider=None):
+    def __init__(self, history, ledger, *, fixture_provider=None, named_provider=None):
         if fixture_provider is not None and not isinstance(fixture_provider, WebSearchProvider):
             raise ValueError("A server-provisioned test WebSearchProvider is required")
+        if named_provider is not None and (fixture_provider is not None or not isinstance(named_provider, NamedSearchBinding)):
+            raise ValueError("Exactly one explicit named or fixture provider is required")
+        if (named_provider is not None or fixture_provider is not None) and ledger is None:
+            raise ValueError("Research approval ledger required")
         self.history, self.ledger = history, ledger
-        self.search = PublicSearch(history, fixture_provider)
-        self.fixture_provider = fixture_provider
+        self.fixture_provider, self.named_provider = fixture_provider, named_provider
+        self.destination = named_provider.name if named_provider else "fixture"
+        self.fixture = named_provider.fixture if named_provider else True
         self._pending = {}
         self._mutex = threading.RLock()
+
+    def _provider(self):
+        if self.named_provider is not None:
+            return self.named_provider.current()
+        if self.fixture_provider is None:
+            raise SearchUnavailable()
+        return self.fixture_provider
 
     def propose(self, owner, sid, query):
         thread = self.history.require(owner, sid)
         query = validate_public_query(query)
-        if self.fixture_provider is None:
-            raise SearchUnavailable()
+        provider = self._provider()  # identity only; no connectivity probe before review
         with self._mutex:
             for ticket, prop in tuple(self._pending.items()):
                 if self.ledger.status(prop.scope, ticket, prop.action) not in ("pending", "approved", "claimed"):
@@ -52,12 +67,13 @@ class ResearchReview:
             ticket = uuid.uuid4().hex
             # An independent owner-requested research operation, not a model run.
             scope = Scope(owner, sid, "research_" + ticket, thread["mode"])
-            action = Action.freeze("web_search", {"query":query, "destination":"fixture", "limit":5})
+            action = Action.freeze("web_search", {"query":query, "destination":self.destination, "fixture":self.fixture, "limit":5})
             if not self.ledger.propose(scope, ticket, action, grants=frozenset({action}), ttl=120):
                 raise ValueError("Research not authorized")
-            self._pending[ticket] = Proposal(scope, action, query, ticket)
-            return {"requestId":ticket, "query":query, "destination":"fixture", "fixture":True,
-                    "choices":["once","deny"]}
+            self._pending[ticket] = Proposal(scope, action, query, ticket, provider, self.destination, self.fixture)
+            return {"requestId":ticket, "query":query, "destination":self.destination, "fixture":self.fixture,
+                    "choices":["once","deny"],
+                    **({} if self.fixture else {"cost":"unknown"})}
 
     def decide(self, owner, sid, ticket, choice):
         self.history.require(owner, sid)
@@ -69,16 +85,22 @@ class ResearchReview:
                 raise ValueError("Research decision unavailable")
             if choice == "deny":
                 self._pending.pop(ticket, None)
-                return {"status":"denied", "fixture":True, "sources":[]}
+                return {"status":"denied", "fixture":prop.fixture, "sources":[]}
             claimed = self.ledger.claim(prop.scope, ticket, prop.action, grants=frozenset({prop.action}))
             if claimed is not prop.action:
                 raise ValueError("Research decision unavailable")
         # Claim committed before dispatch. No retries following a lost reply.
         success = False
         try:
-            sources = self.search.search(owner, sid, prop.query, approved_query=prop.query)
+            # Check the exact scoped provider again at dispatch. Replacement
+            # invalidates the consumed review instead of silently rerouting.
+            provider = self._provider()
+            if provider is not prop.provider or self.destination != prop.destination or self.fixture != prop.fixture:
+                raise SearchUnavailable()
+            sources = PublicSearch(self.history, provider).search(owner, sid, prop.query, approved_query=prop.query)
             success = True
-            return {"status":"completed", "fixture":True, "query":prop.query, "sources":sources}
+            return {"status":"completed", "fixture":prop.fixture, "query":prop.query, "sources":sources,
+                    **({} if self.named_provider is None else {"provider":prop.destination})}
         finally:
             with self._mutex:
                 self.ledger.finish(prop.scope, ticket, succeeded=success)

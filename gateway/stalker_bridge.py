@@ -133,7 +133,14 @@ HERMES = web.AppKey("hermes", Hermes)
 
 
 def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, sessions=None,
-               activity=None, development_probe=False, fixture_research_provider=None):
+               activity=None, development_probe=False, fixture_research_provider=None, named_research_provider=None):
+    if named_research_provider is not None:
+        from gateway.stalker_search_binding import NamedSearchBinding
+        if (not isinstance(named_research_provider, NamedSearchBinding)
+                or development_probe or fixture_research_provider is not None):
+            raise ValueError("Named research needs a composed workspace and explicit binding")
+        if named_research_provider.fixture and urlsplit(config.origin).hostname not in ("127.0.0.1", "::1"):
+            raise ValueError("Research fixtures require a loopback owner workspace")
     if fixture_research_provider is not None and (
             development_probe or urlsplit(config.origin).hostname not in ("127.0.0.1", "::1")):
         raise ValueError("Research fixtures require a loopback owner workspace")
@@ -277,7 +284,7 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
     else:
         from gateway.stalker_workspace import register_workspace
         register_workspace(app, state_dir, lambda req: req.app[HERMES], sessions=sessions, activity=activity,
-                           fixture_research_provider=fixture_research_provider)
+                           fixture_research_provider=fixture_research_provider, named_research_provider=named_research_provider)
     app.router.add_get('/{name:.*}', shell)
     return app
 

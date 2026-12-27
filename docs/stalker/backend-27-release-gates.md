@@ -248,3 +248,55 @@ working peak RSS and reboot recovery on the actual shared 4 GiB machine
 remain release gates. The 3 privacy-policy JS tests passed and web TypeScript
 typechecking passed. Neither fixture performance nor a mocked notification
 surface demonstrates production Web Push or resource headroom.
+
+### Private device state and synthetic outbox verification
+
+`gateway.stalker_push.PushStore` is an offline-tested, **unregistered** local
+storage primitive for the future live Web Push adapter. It explicitly reports
+`ready=False`; it has no HTTP route, permission prompt, account integration,
+worker, external endpoint call or network transport. It uses the already
+pinned project dependency `cryptography` (Fernet authenticated encryption;
+the library validates the P-256 public point); the operator would supply an
+independent secret through an approved key-management mechanism. No invented
+cryptography, hard-coded encryption secret or plaintext subscription values.
+The per-device database is 0600 in an owner-only directory, and the public
+device summary contains only ID and active state. The existing snapshot
+allowlist deliberately does not copy future push subscription secrets or
+revoked-device state: after a recovery, perform explicit re-enrollment from
+each intended device, using separate provisioned key material, rather than
+risk resurrecting historical opt-in.
+
+An internal caller must resolve an owned, ready Agent session through the
+real History registry, and supply trusted direct first-party consent. The
+exact approved HTTPS endpoint hostname list is configured by the operator,
+never by browser/model content; this validation alone is not an actual
+sender network/SSRF guard. No VAPID implementation exists in the checkout.
+Before transport integration, select a reviewed established Web Push
+dependency and verify DNS/address/redirect handling, subscription ownership,
+persistent opt-in and revocation. The sender must enforce the final current
+device consent immediately before dispatch, synchronize revoked-device races,
+and never retry an uncertain already-claimed effect. There is no transport
+in this module; its reservation is not proof a notification was delivered.
+
+The outbox admits only an existing released, owner/session-bound Activity
+inbox receipt. It queues each active device once per stable inbox sequence,
+checks current quiet hours and active consent again at claim, commits the
+claim before any potential effect, records a fixture-confirmed terminal
+receipt, and marks abandoned claims unknown only after explicit sender-stop
+attestation. An expired subscription revokes that device, and revocation
+removes stored ciphertext and cancels unclaimed delivery. Retain delivery
+tombstones; per-user device/history/notification quotas bound state. SQLite
+row updates are not forensic erasure. A future verified sender must manage
+private storage retention and key rotation without restoring stale device
+authorization.
+
+Three local tests exercise two synthetic devices, exact opt-in, foreign/Chat
+denial, wrong key fail-closed, plaintext absence, duplicate and revoked
+delivery denial, generic receipt with no private content, expired-device
+cleanup, interrupted claim not retried, and quiet-hours/current-consent
+recheck against actual native reminder/inbox execution. No subscription
+endpoint or device was contacted. Combined final #27/worker regression
+run: **8 passed, 0 failed**, and the earlier 3 UI policy tests/typecheck
+passed. The actual live worker, subscription handshake, VAPID sender,
+deep-link integration and real iOS/Android delivery remain required release
+gates.

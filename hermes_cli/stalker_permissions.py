@@ -9,10 +9,10 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
-import os
-from pathlib import Path
 import sqlite3
 import time
+
+from hermes_cli.stalker_private_storage import private_sqlite_path
 
 
 # This is an upper bound, NOT a default grant. No general shell, unrestricted
@@ -74,13 +74,7 @@ class ApprovalLedger:
     A crash between claim and completion requires reconciliation, never retry.
     """
     def __init__(self, path, *, clock=time.time):
-        self.path = Path(path)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # This is server-owned local state; create with private file permissions
-        # rather than inheriting a potentially permissive service umask.
-        self.path.touch(mode=0o600, exist_ok=True)
-        if os.name == "posix" and self.path.stat().st_mode & 0o077:
-            raise PermissionError("approval ledger must be private")
+        self.path = private_sqlite_path(path)
         self.clock = clock
         with self._write() as db:
             for statement in (

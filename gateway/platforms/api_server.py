@@ -4880,10 +4880,14 @@ class APIServerAdapter(BasePlatformAdapter):
         if private_scope is not None and self._stalker_todo_available():
             from gateway.stalker_native_admission import NativeTodoRun
             from hermes_cli.stalker_permissions import ApprovalLedger
-            private_todo = NativeTodoRun(
-                private_scope, run_id, admission,
-                ApprovalLedger(get_hermes_home() / "stalker" / "native-approvals.db"), _enqueue
-            )
+            try:
+                private_todo = NativeTodoRun(
+                    private_scope, run_id, admission,
+                    ApprovalLedger(get_hermes_home() / "stalker" / "native-approvals.db"), _enqueue
+                )
+            except (OSError, sqlite3.Error):
+                self._set_run_status(run_id, "failed", last_event="run.failed")
+                return web.json_response(_openai_error("Private Stalker approval storage denied"), status=403)
             self._stalker_native_todo_runs[run_id] = private_todo
 
         async def _run_and_signal() -> None:

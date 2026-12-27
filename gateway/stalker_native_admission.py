@@ -8,12 +8,11 @@ a Stalker scope.
 from contextlib import closing
 import hmac
 import json
-import os
-from pathlib import Path
 import re
 import sqlite3
 
 from hermes_cli.stalker_permissions import Scope
+from hermes_cli.stalker_private_storage import private_sqlite_path
 
 
 class AdmissionDenied(Exception):
@@ -53,11 +52,10 @@ def parse_scope(headers, expected, session_id):
 class NativeAdmission:
     """Private durable identity registry; one accepted upstream run per local id."""
     def __init__(self, path):
-        self.path = Path(path)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.path.touch(mode=0o600, exist_ok=True)
-        if os.name == "posix" and self.path.stat().st_mode & 0o077:
-            raise AdmissionDenied()
+        try:
+            self.path = private_sqlite_path(path)
+        except OSError:
+            raise AdmissionDenied() from None
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS private_sessions (
                 session_id TEXT PRIMARY KEY, owner TEXT NOT NULL, mode TEXT NOT NULL)""")

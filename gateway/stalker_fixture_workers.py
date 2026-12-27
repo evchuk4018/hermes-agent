@@ -8,14 +8,13 @@ from contextlib import closing
 from dataclasses import dataclass
 import difflib
 import json
-import os
-from pathlib import Path
 import sqlite3
 import threading
 import uuid
 
 from gateway.stalker_tool_guard import Refused, ToolGuard
 from hermes_cli.stalker_permissions import Action, Scope
+from hermes_cli.stalker_private_storage import private_sqlite_path
 from tools.registry import ToolRegistry
 
 
@@ -66,11 +65,10 @@ class FixtureWorkers:
         self._mutex = threading.RLock()
         self._leases = {}
         self._jobs = {}
-        self.path = Path(path)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.path.touch(mode=0o600, exist_ok=True)
-        if os.name == "posix" and self.path.stat().st_mode & 0o077:
-            raise Refused()
+        try:
+            self.path = private_sqlite_path(path)
+        except OSError:
+            raise Refused() from None
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY,owner TEXT,session_id TEXT,run_id TEXT,kind TEXT,state TEXT)""")

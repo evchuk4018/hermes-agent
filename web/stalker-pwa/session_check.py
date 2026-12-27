@@ -65,7 +65,7 @@ async def check(home, chrome):
     async def start():
         adapter=APIServerAdapter(PlatformConfig(enabled=True,extra={'host':'127.0.0.1','port':port,'key':key}))
         assert await adapter.connect()
-        shell=create_app(config, ROOT/'web/stalker-pwa/dist-live')
+        shell=create_app(config, ROOT/'web/stalker-pwa/dist-live',development_probe=True)
         # Compose the production edge middleware, allowlisted shell and transport
         # with this feature's registered routes; no broad model tool authority.
         app=web.Application(middlewares=list(shell.middlewares),client_max_size=32768)

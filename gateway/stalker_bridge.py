@@ -35,6 +35,7 @@ class Config:
     password: str = field(repr=False)
     key: str = field(repr=False)
     timeout: float = 90
+    stalker_bridge_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self):
         for url in (self.origin, self.upstream):
@@ -53,6 +54,10 @@ class Config:
             raise ValueError("Timeout must be between 1 and 300 seconds")
         if any(not re.fullmatch(r'[!-~]{16,512}', v or '') for v in (self.password, self.key)) or self.password == self.key:
             raise ValueError("Use two distinct, strong secrets")
+        if self.stalker_bridge_token is not None and (
+                not re.fullmatch(r'[!-~]{32,512}', self.stalker_bridge_token) or
+                self.stalker_bridge_token in (self.key, self.password)):
+            raise ValueError("Use a distinct, server-only Stalker run-admission token")
         if (self.provider is None) != (self.model is None) or (self.provider is not None and any(
                 not re.fullmatch(r'[A-Za-z0-9._/-]{1,160}', v or '') for v in (self.provider, self.model))):
             raise ValueError("Provide a server-configured model and provider")
@@ -123,6 +128,8 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
             raise ValueError("The diagnostic endpoint is loopback only")
     elif state_dir is None:
         raise ValueError("Supply a private Stalker state directory")
+    elif not config.stalker_bridge_token:
+        raise ValueError("Workspace runs require an independently provisioned STALKER_BRIDGE_TOKEN")
     dist = dist.resolve()
     index = dist / 'index.html'
     if not index.is_file() or '<meta name="stalker-mode" content="live"' not in index.read_text():
@@ -263,7 +270,7 @@ def main():
         parser.error('--profile-dir must identify a provisioned Hermes config')
     os.environ['HERMES_HOME'] = str(profile)
     config = Config(args.origin, args.upstream, None, None, os.getenv('STALKER_OWNER_PASSWORD', ''),
-                    os.getenv('API_SERVER_KEY', ''))
+                    os.getenv('API_SERVER_KEY', ''), stalker_bridge_token=os.getenv('STALKER_BRIDGE_TOKEN'))
     activity = sessions = None
     if args.shared_profile_services:
         from hermes_constants import get_hermes_home

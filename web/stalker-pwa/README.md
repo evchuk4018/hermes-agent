@@ -66,9 +66,9 @@ and the repository's Node 24 environment:
 ```sh
 npm ci --workspace web --ignore-scripts
 npm run build:stalker --workspace web -- --live
-python web/stalker-pwa/bridge_check.py --chromium /path/to/chromium --capture /tmp/stalker-live.png
+python web/stalker-pwa/bridge_check.py --workspace --chromium /path/to/chromium --capture /tmp/stalker-live.png
 # Without Chromium: same Hermes and deterministic local model, but no UI check.
-python web/stalker-pwa/bridge_check.py --http-only
+python web/stalker-pwa/bridge_check.py --workspace --http-only
 scripts/run_tests.sh tests/gateway/test_stalker_bridge.py
 npm test --workspace web -- src/stalker
 ```
@@ -85,7 +85,8 @@ strong `API_SERVER_KEY`, `platform_toolsets.api_server: []`, no MCP, external
 account bindings or fallback providers, and
 `auxiliary.title_generation.enabled: false`. Configure the runtime's actual
 model/provider locally. Supply the same gateway key and a *distinct*, random
-`STALKER_OWNER_PASSWORD` in the bridge process via your secret manager;
+`STALKER_OWNER_PASSWORD` and a separate random `STALKER_BRIDGE_TOKEN` (at least 32 characters,
+provisioned in both the edge and the trusted gateway) via your secret manager;
 never use frontend env variables, command-line arguments, or checked-in secrets.
 
 ```sh

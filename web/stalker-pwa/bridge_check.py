@@ -49,7 +49,6 @@ async def main(home, args):
     from gateway.config import PlatformConfig
     from gateway.platforms.api_server import APIServerAdapter
     from gateway.stalker_bridge import Config, create_app
-    from playwright.async_api import async_playwright
 
     calls = []
     nonce = secrets.token_hex(5)
@@ -76,31 +75,66 @@ async def main(home, args):
     await provider.setup()
     provider_port = free_port()
     await web.TCPSite(provider,'127.0.0.1',provider_port).start()
-    (home/'config.yaml').write_text(json.dumps({
+    profile = {
         'model': {'provider':'custom','default':'stalker-check','base_url':f'http://127.0.0.1:{provider_port}/v1','context_length':131072},
         'security':{'allow_lazy_installs':False}, 'platform_toolsets':{'api_server':[]}, 'mcp_servers':{}, 'memory':{'memory_enabled':False,'user_profile_enabled':False},
         'auxiliary':{'title_generation':{'enabled':False}}, 'fallback_providers':[], 'agent':{'max_turns':2}
-    }))
-    key, password = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    }
+    aliases = {}
+    if args.workspace:
+        named = {'name':'fixture','base_url':f'http://127.0.0.1:{provider_port}/v1','model':'stalker-check',
+                 'api_key':'synthetic-local-key-only', 'models':['stalker-check']}
+        profile['custom_providers'] = [named]
+        profile['model']['provider'] = 'custom:fixture'
+        aliases = {'local-fixture':{'provider':'custom:fixture','model':'stalker-check'}}
+        profile['platforms'] = {'api_server':{'enabled': True,'extra':{'model_routes':aliases}}}
+        profile['stalker'] = {'allowed_routes':list(aliases), 'route_defaults':{'agent':'local-fixture','chat':'local-fixture'}}
+    (home/'config.yaml').write_text(json.dumps(profile))
+    key, password, token = [secrets.token_urlsafe(32) for _ in range(3)]
+    if args.workspace:
+        os.environ["STALKER_BRIDGE_TOKEN"] = token
     port = free_port()
-    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key}))
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases}))
     assert await adapter.connect()
     edge_port = free_port()
     origin = f'http://127.0.0.1:{edge_port}'
-    config = Config(origin,f'http://127.0.0.1:{port}','custom','stalker-check',password,key)
-    edge = web.AppRunner(create_app(config, ROOT/'web/stalker-pwa/dist-live',development_probe=True),access_log=None)
+    config = Config(origin,f'http://127.0.0.1:{port}','custom','stalker-check',password,key, stalker_bridge_token=token if args.workspace else None)
+    edge = web.AppRunner(create_app(config, ROOT/'web/stalker-pwa/dist-live', state_dir=home/'stalker-edge' if args.workspace else None, development_probe=not args.workspace),access_log=None)
     await edge.setup()
     await web.TCPSite(edge,'127.0.0.1',edge_port).start()
     try:
         if args.http_only:
             import aiohttp, uuid
             async with aiohttp.ClientSession(auth=aiohttp.BasicAuth('owner',password)) as client:
-                async with client.post(origin + '/api/stalker/messages',headers={'Origin':origin},json={'text':question,'requestId':str(uuid.uuid4())}) as response:
-                    result = await response.json()
-                    assert response.status == 200 and result['text'] == answer, (response.status, result)
+                if args.workspace:
+                    async def call(method,path,**kwargs):
+                        async with client.request(method,origin+'/api/stalker'+path,headers={'Origin':origin},**kwargs) as res:
+                            value = await res.json()
+                            assert res.status in (200,201,202), (path,res.status,value)
+                            return value
+                    providers = await call('GET','/providers')
+                    assert any(r['id']=='local-fixture' and r['status']=='configured' for r in providers['routes']), providers
+                    thread = await call('POST','/agent',json={})
+                    payload={'text':question,'requestId':str(uuid.uuid4())}
+                    run = await call('POST','/sessions/'+thread['id']+'/runs',json=payload)
+                    for _ in range(300):
+                        snapshot = await call('GET','/runs/'+run['id'])
+                        if snapshot['status'] in ('completed','failed','interrupted','uncertain'):
+                            break
+                        await asyncio.sleep(.2)
+                    assert snapshot['status']=='completed' and snapshot['text']==answer, snapshot
+                    again = await call('POST','/sessions/'+thread['id']+'/runs',json=payload)
+                    assert again['id']==run['id']
+                    history=await call('GET','/sessions/'+thread['id']+'/messages')
+                    assert [r['content'] for r in history['messages']][-1]==answer
+                else:
+                    async with client.post(origin + '/api/stalker/messages',headers={'Origin':origin},json={'text':question,'requestId':str(uuid.uuid4())}) as response:
+                        result = await response.json()
+                        assert response.status == 200 and result['text'] == answer, (response.status, result)
             assert len(calls) == 1
             print('PASS: Stalker HTTP → native Hermes session + AIAgent → one local provider call → verified reply')
             return
+        from playwright.async_api import async_playwright
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(executable_path=args.chromium or shutil.which('chromium'),
                                                 args=['--disable-background-networking','--disable-component-update',
@@ -131,7 +165,10 @@ if __name__=='__main__':
     parser.add_argument('--capture', type=Path)
     parser.add_argument('--chromium')
     parser.add_argument('--http-only',action='store_true')
+    parser.add_argument('--workspace',action='store_true',help='Test the fully composed authenticated workspace, rather than the original development probe')
     args=parser.parse_args()
+    if not args.workspace and not args.http_only:
+        parser.error('The reviewed workspace UI requires --workspace. Use --http-only for the first-turn probe.')
     with tempfile.TemporaryDirectory() as temp:
         home=Path(temp)
         isolate(home)

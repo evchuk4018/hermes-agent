@@ -32,6 +32,13 @@ async def test_one_owner_boundary_shared_across_workspace_routes(tmp_path):
     headers={'Host':'127.0.0.1:4174','Origin':cfg.origin}
     auth=aiohttp.BasicAuth('owner',cfg.password)
     async with TestClient(TestServer(app)) as http:
+        nav = {'Host':headers['Host'],'Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'}
+        linked = await http.get('/', headers=nav, auth=auth)
+        assert linked.status == 200
+        anonymous = await http.get('/', headers=nav)
+        assert anonymous.status == 401
+        private_route = await http.get('/api/stalker/chats', headers=nav, auth=auth)
+        assert private_route.status == 403
         for path in ('/chats','/providers',f'/sessions/{mine}/context-capabilities',
                      f'/sessions/{mine}/activities',f'/runs/{mine}/approvals'):
             r=await http.get('/api/stalker'+path,headers=headers)

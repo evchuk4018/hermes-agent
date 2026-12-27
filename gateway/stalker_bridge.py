@@ -143,8 +143,13 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
 
     @web.middleware
     async def guard(request, handler):
+        # Opening the owner URL from a message is a top-level navigation, not a
+        # cross-origin API call. Authentication still applies to the document.
+        open_home = (request.method == 'GET' and request.path in ('/', '/index.html')
+                     and request.headers.get('Sec-Fetch-Mode') == 'navigate'
+                     and request.headers.get('Sec-Fetch-Dest') == 'document')
         if (request.headers.get('Host') != urlsplit(config.origin).netloc
-                or request.headers.get("Sec-Fetch-Site") == "cross-site"
+                or (request.headers.get("Sec-Fetch-Site") == "cross-site" and not open_home)
                 or ("Origin" in request.headers and request.headers['Origin'] != config.origin)
                 or (request.method not in ("GET", "HEAD") and request.headers.get("Origin") != config.origin)):
             response = web.json_response({"error": "forbidden"}, status=403)

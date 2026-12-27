@@ -86,3 +86,34 @@ def test_fixture_websearch_result_projects_sources_without_fetching():
     assert citations(result) == [{"title":"Ocean colour", "url": hit["url"], "trust":"untrusted_source"}]
     with pytest.raises(SearchUnavailable, match="^Search unavailable$"):
         citations({"success": False, "error":"untrusted provider error"})
+
+
+def test_public_search_provider_neutral_explicit_query_gate(setup_db):
+    from agent.web_search_provider import WebSearchProvider
+    from gateway.stalker_sources import PublicSearch, SearchUnavailable
+    hist, _, ids = setup_db
+    calls = []
+
+    class FixtureProvider(WebSearchProvider):
+        name = "fixture"
+        def is_available(self):
+            return True
+        def search(self, query, limit=5):
+            calls.append((query, limit))
+            return {"success":True, "data":{"web":[{"title":"Fixture",
+                "url":"https://www.example.org/education"}]}}
+
+    research = PublicSearch(hist, FixtureProvider())
+    with pytest.raises(Missing):
+        research.search("eva", ids["foreign"], "math", approved_query="math")
+    with pytest.raises(ValueError):
+        research.search("eva", ids["chat"], "math", approved_query="science")
+    secret = "Authorization: Bearer " + "A"*40
+    with pytest.raises(ValueError):
+        research.search("eva", ids["chat"], secret, approved_query=secret)
+    assert not calls
+    result = research.search("eva", ids["agent"], "math", approved_query="math")
+    assert result == [{"title":"Fixture","url":"https://www.example.org/education","trust":"untrusted_source"}]
+    assert calls == [("math",5)]
+    with pytest.raises(SearchUnavailable):
+        PublicSearch(hist, None).search("eva",ids["chat"],"math",approved_query="math")

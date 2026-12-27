@@ -65,6 +65,16 @@ class TextFiles:
         return {"id": file_id, "name": name, "type": "text/plain", "size": len(data),
                 "expires": now + RETENTION, "kind": kind}
 
+    def listing(self, owner, thread):
+        self.history.require(owner, thread)
+        with self.history.db() as db:
+            rows = db.execute("""SELECT f.id,f.name,f.kind,f.expires,length(f.data) AS size
+                FROM stalker_text_files f JOIN stalker_threads t ON f.thread=t.id
+                WHERE t.id=? AND t.owner=? AND t.state='ready' AND f.expires>?
+                ORDER BY f.expires DESC,f.id LIMIT ?""",
+                              (thread, owner, int(self.clock()), OWNER_FILES)).fetchall()
+        return [{**dict(row), "type": "text/plain"} for row in rows]
+
     def read(self, owner, thread, file_id):
         with self.history.db() as db:
             row = db.execute("""SELECT f.name,f.data FROM stalker_text_files f JOIN stalker_threads t
@@ -126,6 +136,14 @@ def file_routes(files):
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc)) from None
         return web.json_response(result, status=201, headers=headers)
+
+    @routes.get(prefix)
+    async def listing(req):
+        try:
+            values = await asyncio.to_thread(files.listing, *ids(req))
+        except Missing:
+            raise web.HTTPNotFound() from None
+        return web.json_response({"files": values}, headers=headers)
 
     @routes.get(prefix + "/{fid}")
     async def fetch(req):

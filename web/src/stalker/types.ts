@@ -4,6 +4,8 @@ export interface StalkerAttachment {
   id: string;
   name: string;
   sizeBytes?: number;
+  // Present only for a persisted server-owned file reference.
+  sessionId?: string;
   kind?: string;
 }
 

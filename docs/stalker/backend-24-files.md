@@ -34,3 +34,27 @@ cards. Never substitute host Python, host shell, an unconfined Docker mount or
 an implicit search provider. Local tests verify real bytes with aiohttp and a
 real temporary registry. Search output is an explicitly synthetic provider
 fixture; no external requests, code execution worker, keys or paid calls.
+
+## Combined owner-route integration
+
+`register_context(app, history)` mounts the file routes and per-session
+capability endpoint. GET the session's `/files` route to restore current valid
+file references after reload. The frontend transport converts validated
+metadata to the existing card shape and generates download paths only from
+strictly validated session/file IDs. File persistence and the deterministic
+summary action are intentionally separate from message-send/model attachment
+handling. No uploaded text is added to a model prompt.
+
+`PublicSearch` wraps an explicitly chosen existing Hermes
+`WebSearchProvider` and verifies ownership and an exact approved public-query
+string before dispatch. It rejects known-secret patterns, accepts no ambient
+history, and returns only sanitized citations. The fixture subclass is tested
+without any network. No live route or provider configuration is enabled.
+
+The upstream `execute_code` dispatch can fall back to a local child process
+depending on terminal environment, and Docker cgroup enforcement is
+conditional on host support; neither is a sufficient guarantee of the
+required complete resource/network/file isolation contract. Stalker exposes
+no Python or PDF route, and its explicit capability response remains false
+for both until a provisioned worker verifies isolation independently of
+process-global terminal config and enforces cancellation and result scoping.

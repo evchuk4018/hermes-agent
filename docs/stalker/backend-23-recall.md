@@ -39,3 +39,15 @@ structured quoted evidence through #22 authorized recall dispatch, and verify a
 model actually answers with the cited evidence. Search is bounded recent literal
 retrieval, not semantic/archival search. No secret store or inbox access, no
 automatic memory promotion, no web/provider calls, no live deployment.
+
+## Combined owner-route integration
+
+`gateway.stalker_extensions.register_context(app, history, sessions=readonly)`
+mounts the scoped routes inside the existing authenticated application; the
+file service and per-session capability response are also installed. A
+configured SessionDB must explicitly be read-only and tied by deployment
+configuration to the same upstream profile. If omitted, recall is not mounted
+and both recall/share capabilities are false. Do not infer this binding from a
+loopback URL. Tests run the actual combined routes with a fixture auth layer
+and an explicitly read-only temporary SessionDB. Live bridge authorization,
+remote-profile mapping and model recall remain separate integration tasks.

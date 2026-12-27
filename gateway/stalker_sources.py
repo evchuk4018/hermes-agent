@@ -49,3 +49,35 @@ def citations(result):
         if len(sources) == 5:
             break
     return sources
+
+
+class PublicSearch:
+    """Adapter around one explicitly selected Hermes WebSearchProvider.
+
+    Only an owner-initiated, public query is allowed. Model-inferred queries,
+    ambient history, settings, uploaded docs, credentials and memory are not
+    provided by this adapter. Callers must not turn this into a model tool.
+    Providers must enforce their own bounded transport timeouts; don't mount
+    this adapter against unconfigured, automatically discovered providers.
+    """
+
+    def __init__(self, history, provider):
+        self.history, self.provider = history, provider
+
+    def search(self, owner, session, public_query, *, approved_query):
+        self.history.require(owner, session)
+        # approved_query comes from a server-owned decision for the exact
+        # string; do not treat a model-supplied bool as authorization.
+        if (not isinstance(public_query, str) or not 1 <= len(public_query.strip()) <= 256 or
+                approved_query != public_query or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in public_query) or
+                redact_sensitive_text(public_query, force=True, redact_url_credentials=True) != public_query):
+            raise ValueError("Confirm a short, non-sensitive public query")
+        if self.provider is None:
+            raise SearchUnavailable("Search unavailable")
+        try:
+            if not self.provider.supports_search() or not self.provider.is_available():
+                raise SearchUnavailable("Search unavailable")
+            return citations(self.provider.search(public_query, limit=5))
+        except Exception:
+            raise SearchUnavailable("Search unavailable") from None

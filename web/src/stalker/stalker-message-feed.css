@@ -302,6 +302,7 @@
   align-items: flex-start;
 }
 .stalker-message-attachment {
+  position: relative;
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -315,6 +316,16 @@
   background: #212121;
   color: #fff;
   overflow: hidden;
+}
+.stalker-file-download {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.stalker-file-download:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 .stalker-file-tile {
   display: grid;

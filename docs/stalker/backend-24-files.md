@@ -58,3 +58,35 @@ required complete resource/network/file isolation contract. Stalker exposes
 no Python or PDF route, and its explicit capability response remains false
 for both until a provisioned worker verifies isolation independently of
 process-global terminal config and enforces cancellation and result scoping.
+
+## Deployment prerequisite: isolated Python (still disabled)
+
+The local Dot development environment does not expose Docker or Podman. The
+installed bubblewrap 0.12.0 could not run even an isolated no-op with full
+namespace isolation and only read-only runtime mounts; the sandbox rejected
+its NETLINK_ROUTE loopback setup. No privileges were escalated or network
+isolation weakened. An ordinary Hermes local Python child, a process
+timeout, or a worktree is not a substitute for a jailed worker.
+
+The current `IsolatedPythonUnavailable` adapter never parses, launches,
+executes or forwards submitted code. The combined bridge returns 503
+`isolated_worker_unavailable` for authenticated, owned-session Python
+requests, 404 for foreign/missing sessions, 401 for unauthenticated clients;
+`python` and `pdf` capabilities remain false. Deployment prerequisite
+tests run through this actual route and prove a client-supplied alleged
+approval/config/isolation flag does not confer runtime availability.
+
+A future deployment must independently verify an operator-approved,
+immutable allowlisted worker image and actual non-privileged sandbox
+configuration, not trust request or config flags as proof. Per-job owner,
+session and run binding plus one-shot exact-action approval; no host
+mounts/socket/credentials; network disabled by default; read-only runtime,
+isolated bounded job input and output; enforced CPU, memory, disk, process,
+wall-time and output limits; cancel kills the entire job; verified safe
+artifact delivery and cleanup. No unjailed fallback, daemon access from the
+model, arbitrary filesystem paths, or unchecked provider process.
+
+Only then conduct a real benign Python/PDF integration test (known input,
+actual output separately downloaded, negative cross-session access,
+timeout, cancellation, no host/network visibility). The present tests
+prove disabled behavior only; nothing was executed inside a container.

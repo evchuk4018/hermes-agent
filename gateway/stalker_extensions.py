@@ -12,10 +12,14 @@ from gateway.stalker_context import ScopedRecall
 from gateway.stalker_files import TextFiles, file_routes
 from gateway.stalker_recall_routes import recall_routes
 from gateway.stalker_history import Missing
+from gateway.stalker_worker import IsolatedPythonUnavailable, disabled_worker_routes
 
 
 def register_context(app, history, *, sessions=None):
     """Mount prior to the static SPA catch-all; never infer an upstream profile."""
+    # No isolated executor is currently provisioned; never fall back to host Python.
+    worker = IsolatedPythonUnavailable(history)
+    app.add_routes(disabled_worker_routes(worker))
     files = TextFiles(history)
     app.add_routes(file_routes(files))
     app.add_routes([

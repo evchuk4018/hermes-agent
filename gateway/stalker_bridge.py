@@ -165,12 +165,20 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
                 response = web.json_response({"error": exc.code}, status=exc.status)
             except web.HTTPException as exc:
                 response = web.json_response({"error": "invalid_request"}, status=exc.status)
-        response.headers.update({'Cache-Control': 'no-store', 'Vary': 'Authorization', 'Referrer-Policy': 'no-referrer',
-                                 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
-                                 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"})
         return response
 
     app = web.Application(middlewares=[guard], client_max_size=32768)
+
+    async def private_headers(_request, response):
+        # Prepared SSE responses bypass ordinary post-handler mutation. Apply
+        # defaults at header write time and preserve stricter attachment CSP.
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Vary'] = 'Authorization'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers.setdefault('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+    app.on_response_prepare.append(private_headers)
 
     async def startup(app):
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=config.timeout),

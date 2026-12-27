@@ -49,6 +49,15 @@ async def test_one_owner_boundary_shared_across_workspace_routes(tmp_path):
         assert owned.status==200 and (await owned.json())['recall'] is False
         foreign=await http.get(f'/api/stalker/sessions/{other}/context-capabilities',headers=headers,auth=auth)
         assert foreign.status==404
+        upload = await http.post(f'/api/stalker/sessions/{mine}/files', auth=auth,
+            headers={**headers, 'Content-Type':'text/plain', 'X-Stalker-Filename':'sample.txt'},
+            data=b'Synthetic test only.')
+        assert upload.status == 201
+        file = await upload.json()
+        download = await http.get(f'/api/stalker/sessions/{mine}/files/'+file['id'], auth=auth, headers=headers)
+        assert download.status == 200 and await download.read() == b'Synthetic test only.'
+        assert download.headers['Content-Security-Policy'] == "default-src 'none'; sandbox"
+        assert download.headers['Cache-Control']=='no-store' and download.headers['Vary']=='Authorization'
         activities=await http.get(f'/api/stalker/sessions/{mine}/activities',headers=headers,auth=auth)
         assert activities.status==503  # No inferred co-location or fabricated activity.
         legacy=await http.post('/api/stalker/messages',json={},headers=headers,auth=auth)

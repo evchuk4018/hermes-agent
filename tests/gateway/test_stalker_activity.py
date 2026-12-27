@@ -314,3 +314,94 @@ def test_daily_budget_and_cancel_quiet_notification(ctx, monkeypatch):
     clock += timedelta(days=1, hours=10)
     assert not a.inbox(scope)
     assert once(a, scope) != key
+
+
+def test_authenticated_http_roundtrip_and_mode_denial(ctx):
+    import asyncio
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from gateway.stalker_activity_routes import register
+
+    activity, scope = ctx
+
+    class Registry:
+        def require(self, owner, sid, mode):
+            if owner != scope.owner or sid != scope.session or mode != "agent":
+                raise KeyError()
+
+    @web.middleware
+    async def trusted_test_auth(req, handler):
+        owner = req.headers.get("X-Test-Principal")
+        if owner:
+            req["owner"] = owner
+        return await handler(req)
+
+    app = web.Application(middlewares=[trusted_test_auth])
+    register(app, Registry(), activity)
+
+    async def run():
+        path = "/api/stalker/sessions/" + scope.session
+        headers = {"X-Test-Principal": scope.owner}
+        async with TestClient(TestServer(app)) as client:
+            payload = dict(
+                request_id=str(uuid4()),
+                text="HTTP round trip",
+                zone="UTC",
+                when=(datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+                quiet_start="00:00",
+                quiet_end="00:00",
+            )
+            assert (await client.post(path + "/activities", json=payload)).status == 401
+            assert (
+                await client.post(
+                    "/api/stalker/sessions/chat/activities",
+                    headers=headers,
+                    json=payload,
+                )
+            ).status == 404
+            assert (
+                await client.post(
+                    path + "/activities",
+                    headers=headers,
+                    json={**payload, "script": "unsafe.py"},
+                )
+            ).status == 400
+            response = await client.post(
+                path + "/activities", headers=headers, json=payload
+            )
+            assert response.status == 201, await response.text()
+            key = (await response.json())["id"]
+            again = await client.post(
+                path + "/activities", headers=headers, json=payload
+            )
+            assert (await again.json())["id"] == key
+            async with client.get(
+                path + "/activities", headers={"X-Test-Principal": "stranger"}
+            ) as denied:
+                assert denied.status == 404
+            # Closing the requesting client has no effect on Hermes job execution.
+        await asyncio.to_thread(fire, activity, key)
+        app2 = web.Application(middlewares=[trusted_test_auth])
+        register(app2, Registry(), mod.Activity())
+        async with TestClient(TestServer(app2)) as client:
+            got = await (await client.get(path + "/inbox", headers=headers)).json()
+            assert len(got["messages"]) == 1
+            assert got["messages"][0]["text"] == "HTTP round trip"
+            detail = await (
+                await client.get(path + "/activities/" + key, headers=headers)
+            ).json()
+            assert detail["status"] == "completed"
+            response = await client.post(
+                path + "/activities",
+                headers=headers,
+                json={**payload, "request_id": str(uuid4())},
+            )
+            fresh = (await response.json())["id"]
+            result = await client.post(
+                path + "/activities/" + fresh + "/control",
+                headers=headers,
+                json={"action": "cancel"},
+            )
+            assert (await result.json())["status"] == "canceled"
+
+    asyncio.run(run())

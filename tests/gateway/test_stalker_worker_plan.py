@@ -33,8 +33,8 @@ def test_operator_plan_is_pinned_bounded_and_local(planner):
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--pids-limit=16",
-        "--memory=128m",
-        "--memory-swap=128m",
+        "--memory=134217728",
+        "--memory-swap=134217728",
         "--cpus=0.5",
     ):
         assert required in first.argv

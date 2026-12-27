@@ -7,8 +7,11 @@ container launcher, host path, arbitrary Docker options, or request code.
 
 from dataclasses import dataclass
 import json
-import re
-import uuid
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from gateway.stalker_worker_contract import Sandbox  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -20,11 +23,7 @@ class Rehearsal:
 
 
 def plan(image_id: str, fixture: str = "normal") -> Rehearsal:
-    # Local immutable image ID only (not remote repository/pull or tag).
-    if not isinstance(image_id, str) or not re.fullmatch(
-        r"sha256:[a-f0-9]{64}", image_id
-    ):
-        raise ValueError("Require a locally reviewed immutable image ID")
+    sandbox = Sandbox.new(image_id)
     fixtures = {
         "normal": "print(sum(range(10)))\n",
         "timeout": "import time\ntime.sleep(60)\n",
@@ -33,43 +32,13 @@ def plan(image_id: str, fixture: str = "normal") -> Rehearsal:
     }
     if fixture not in fixtures:
         raise ValueError("Only a fixed synthetic fixture may be planned")
-    name = "stalker-worker-qa-" + uuid.uuid4().hex
+    name = sandbox.name
     argv = (
         "docker",
         "--host",
         "unix:///var/run/docker.sock",
         "run",
-        "--name",
-        name,
-        "--rm",
-        "--pull=never",
-        "--network=none",
-        "--read-only",
-        "--ipc=none",
-        "--user=65534:65534",
-        "--cap-drop=ALL",
-        "--security-opt=no-new-privileges",
-        "--pids-limit=16",
-        "--memory=128m",
-        "--memory-swap=128m",
-        "--cpus=0.5",
-        "--ulimit",
-        "nofile=32:32",
-        "--ulimit",
-        "core=0:0",
-        "--ulimit",
-        "fsize=1048576:1048576",
-        "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,size=16m",
-        "--log-driver=none",
-        "--init",
-        "--entrypoint=/usr/local/bin/python",
-        "-i",
-        image_id,
-        "-I",
-        "-B",
-        "-u",
-        "-",
+        *sandbox.options(),
     )
     cancel = ("docker", "--host", "unix:///var/run/docker.sock", "rm", "-f", name)
     return Rehearsal(name, argv, fixtures[fixture], cancel)

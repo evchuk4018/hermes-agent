@@ -166,3 +166,63 @@ Capability response distinguishes deterministic safe summary exports
 (`pdf: false`, `python: false`). Scoped, separately consented small text
 attachment recall is documented in Backend #23; it cannot parse PDF,
 execute code or create an ambient file-read grant.
+
+### Bounded broker contract (development fixtures; still fail-closed)
+
+`gateway/stalker_worker_contract.py` is now the single shared set of
+immutable-image/resource parameters for the offline operator plan and future
+runner. `gateway/stalker_worker_broker.OperatorBroker` is a narrow,
+operator-side lifecycle contract, not a tool route: it has **no Docker API
+adapter, shell, subprocess, external connection, or host execution**. The
+existing Stalker Python endpoint remains 503 and no deployed capability is
+advertised. Its ready property is false. A future independently verified
+adapter and a real scope-specific Python approval handler must be supplied by
+the approved operator. The existing tool authority does not grant Python
+merely because this code is present.
+
+A call binds immutable UTF-8 source bytes (64 KiB maximum), full owner/session/
+run/mode scope, and exact request ID and SHA-256 to a durable one-shot
+authorization supplied by the trusted approval service. No browser/model can
+supply image, daemon, host paths, mounts, environment or command-line options.
+The broker chooses a unique random container name/ticket; allow only a
+reviewed local image ID and vetted nonsecret interpreter defaults. It
+requires actual Docker inspect readback of the created full container ID,
+name/ticket/image, non-root interpreter/entrypoint, no network/host mounts,
+read-only root, no capabilities or host namespaces, no-new-privileges,
+bounded CPU/memory/swap/process/ulimits/tmpfs/logs and no restart policy.
+Then start the **held** reviewed interpreter, which does not receive source
+until independent actual host kernel/cgroup/namespace readbacks confirm
+the exact running container, unprivileged user namespace and process,
+seccomp/no-new-privileges, memory/swap/CPU/process quotas, read-only isolated
+mounts and loopback-only network. If the real Docker runtime reports even a
+benign dialect or mount form outside the verified schema, remain disabled
+until an independent operator adapter verifies it; do not widen isolation.
+
+The candidate adapter must keep stdin held until checks pass, then release
+the exact approved source and close stdin. The runner allows one job at a
+time, 10 seconds including admission/provisioning/readback/work, 64 KiB
+total output, and a separate 5-second cleanup receipt deadline. It never
+returns partial output or guesses success from a missing exit receipt.
+Cancellation requires exact active scope/request and must kill/remove the
+whole exact container plus descendants, verifying image/name/ticket if a
+create receipt was lost. If removal cannot be proven, the broker quarantines
+itself and refuses future work; the operator must reconcile and verify absence
+independently. The actual adapter must obey bounded async IO and deadline
+cancellation (including bounded chunk reads), and its cancellation method
+must independently prove whole-container absence, not just client exit.
+No fallback to an ordinary local Python process, shell or unjailed worker.
+
+The test engine records inert fixture bytes, never evaluates source, never
+launches a container and has no host access. Canonical tests verify order
+(authorize, create, inspect, start held, kernel readback, release stdin,
+read output/exit and exact cleanup), deny widened config, missing/wrong
+actual kernel evidence, mismatched approval/replay, invalid input and
+environment, output overflow, unknown exit and unverified cleanup, exact
+scoped cancellation, timeout and uncertain create receipt cleanup by the
+operator-generated ticket. The current disabled bridge and shared immutable
+planner tests run alongside. This is an **interface and fixture proof only**:
+real rootless/cgroup/seccomp/mount/network enforcement, authenticated
+operator broker transport, exact runtime approval plumbing, real job
+cancellation and bounded artifact transfer on the intended Linux host remain
+required. No source was actually executed, no Docker daemon contacted and no
+homelab change was made.

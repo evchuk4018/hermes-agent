@@ -104,3 +104,104 @@ def test_private_runtime_tool_dispatch_fails_closed_before_handlers():
     AIAgent._execute_tool_calls(agent, SimpleNamespace(tool_calls=calls), messages, "fixture")
     assert [message["tool_call_id"] for message in messages] == ["call-1", "call-2"]
     assert all("private Stalker tool policy" in message["content"] for message in messages)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("choice", ["once", "deny", "stop"])
+async def test_exact_native_todo_run_with_real_http_approval(tmp_path, monkeypatch, choice):
+    import asyncio
+    from types import SimpleNamespace
+    from run_agent import AIAgent
+    from tools.todo_tool import TodoStore
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    db = SessionDB(tmp_path / "native.db")
+    db.create_session(S.session_id, "hermes_browser")
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={
+        "key": API, "host": "127.0.0.1", "stalker_private_profile": "default",
+        "stalker_native_todo_enabled": True,
+    }))
+    adapter._stalker_bridge_token = TOKEN
+    adapter._session_db = db
+    results = []
+
+    async def fake_run(**kwargs):
+        native = kwargs["stalker_native_todo"]
+        assert native.bound_scope == S
+        store = TodoStore()
+        store.write([{"id": "1", "content": "private fixture", "status": "pending"}])
+        agent = SimpleNamespace(_stalker_private_scope=S, _stalker_native_todo=native,
+                                _todo_store=store)
+        adapter._active_run_agents[kwargs["active_run_id"]] = agent
+        calls = [SimpleNamespace(id="call-one", function=SimpleNamespace(
+            name="todo", arguments="{}")),
+            SimpleNamespace(id="call-one", function=SimpleNamespace(
+                name="todo", arguments="{}")),
+            SimpleNamespace(id="mutation", function=SimpleNamespace(
+                name="todo", arguments='{"todos":[]}'))]
+        await asyncio.to_thread(AIAgent._execute_tool_calls, agent,
+                                SimpleNamespace(tool_calls=calls), results, "fixture")
+        assert len(store.read()) == 1
+        return {"final_response": "fixture", "session_id": S.session_id,
+                "messages": []}, {}
+
+    adapter._run_agent = fake_run
+    app = _create_session_app(adapter)
+    private = "/api/stalker-private/sessions/{session_id}/runs/{run_id}/approvals"
+    app.router.add_get(private, adapter._handle_stalker_native_pending)
+    app.router.add_post(private + "/{request_id}", adapter._handle_stalker_native_decision)
+    app.router.add_post("/v1/runs/{run_id}/approval", adapter._handle_run_approval)
+    app.router.add_post("/v1/runs/{run_id}/stop", adapter._handle_stop_run)
+    try:
+        async with TestClient(TestServer(app)) as client:
+            response = await client.post("/api/sessions/" + S.session_id + "/chat/stream",
+                                         json={"message":"fixture"}, headers=headers())
+            assert response.status == 200
+            upstream = None
+            request_id = None
+            async with asyncio.timeout(10):
+                event = ""
+                while request_id is None:
+                    line = (await response.content.readline()).decode().strip()
+                    if line.startswith("event:"):
+                        event = line[6:].strip()
+                    if line.startswith("data:"):
+                        data = json.loads(line[5:].strip())
+                        upstream = data["run_id"]
+                        if event == "approval.request":
+                            request_id = data["request_id"]
+            endpoint = "/api/stalker-private/sessions/" + S.session_id + "/runs/" + upstream + "/approvals"
+            pending = await client.get(endpoint, headers=headers())
+            assert pending.status == 200
+            assert (await pending.json())["approvals"][0]["request_id"] == request_id
+            assert (await client.get(endpoint, headers=headers(replace(S, mode="agent")))).status == 403
+            assert (await client.post(endpoint + "/" + request_id, headers=headers(),
+                                      json={"choice":"always"})).status == 400
+            assert (await client.post(endpoint + "/" + "a"*32, headers=headers(),
+                                      json={"choice":"once"})).status == 409
+            assert (await client.post("/v1/runs/"+upstream+"/approval", headers=headers(),
+                                      json={"choice":"once"})).status == 403
+            if choice == "stop":
+                # Exercise native stop-side cancellation of the registered fixture agent.
+                stopped = await client.post("/v1/runs/"+upstream+"/stop", headers=headers(), json={})
+                assert stopped.status == 200
+            else:
+                decision = await client.post(endpoint + "/" + request_id, headers=headers(),
+                                             json={"choice":choice})
+                assert decision.status == 200
+                assert await decision.json() == {"accepted": True}
+            final_events = (await asyncio.wait_for(response.read(), timeout=10)).decode()
+            if choice == "once":
+                assert "event: tool.started" in final_events and "event: tool.completed" in final_events
+            else:
+                assert "event: tool.started" not in final_events
+            assert (await client.post(endpoint + "/" + request_id, headers=headers(),
+                                      json={"choice":"once"})).status in (403, 409)
+            assert len(results) == 3
+            if choice == "once":
+                assert json.loads(results[0]["content"])["todos"][0]["content"] == "private fixture"
+            else:
+                assert "private Stalker tool policy" in results[0]["content"]
+            assert all("private Stalker tool policy" in row["content"] for row in results[1:])
+    finally:
+        db.close()

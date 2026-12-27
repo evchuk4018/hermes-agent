@@ -92,6 +92,9 @@ class ApprovalLedger:
                 """CREATE TABLE IF NOT EXISTS stopped (
                     owner TEXT, session_id TEXT, run_id TEXT, mode TEXT,
                     PRIMARY KEY (owner, session_id, run_id, mode))""",
+                """CREATE TABLE IF NOT EXISTS model_calls (
+                    owner TEXT,session_id TEXT,run_id TEXT,mode TEXT,call_id TEXT,
+                    PRIMARY KEY (owner, session_id, run_id, mode, call_id))""",
                 """CREATE TABLE IF NOT EXISTS audit (
                     ticket INTEGER, at REAL NOT NULL, outcome TEXT NOT NULL)""",
             ):
@@ -126,6 +129,15 @@ class ApprovalLedger:
         # validating arguments, destination, connected account and user intent.
         # A general grant to the tool name is never sufficient.
         return action.tool in _TOOLS[scope.mode] and action in grants
+
+    def reserve_model_call(self, scope, call_id):
+        """Reject a repeated provider tool-call ID, even after a restart."""
+        if not isinstance(call_id, str) or not 0 < len(call_id) <= 256:
+            return False
+        with self._write() as db:
+            cur = db.execute("INSERT OR IGNORE INTO model_calls VALUES (?,?,?,?,?)",
+                             (*scope.key, call_id))
+            return bool(cur.rowcount)
 
     def propose(self, scope, request_id, action, *, grants, ttl=300):
         """Register one exact upstream request; repeated events do not renew it."""

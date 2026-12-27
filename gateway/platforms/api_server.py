@@ -1487,6 +1487,8 @@ class APIServerAdapter(BasePlatformAdapter):
         self._api_key: str = extra.get("key", _get_scoped_secret("API_SERVER_KEY", ""))
         # Explicit isolated-listener opt-in; separate secret stays server-side.
         self._stalker_private_profile = extra.get("stalker_private_profile")
+        self._stalker_native_todo_enabled = extra.get("stalker_native_todo_enabled") is True
+        self._stalker_native_todo_runs = {}
         self._stalker_bridge_token = (
             _get_scoped_secret("STALKER_PRIVATE_BRIDGE_TOKEN", "")
             if self._stalker_private_profile else ""
@@ -2238,6 +2240,10 @@ class APIServerAdapter(BasePlatformAdapter):
             ("GET", "/v1/runs/{run_id}", self._handle_get_run),
             ("GET", "/v1/runs/{run_id}/events", self._handle_run_events),
             ("POST", "/v1/runs/{run_id}/approval", self._handle_run_approval),
+            ("GET", "/api/stalker-private/sessions/{session_id}/runs/{run_id}/approvals",
+             self._handle_stalker_native_pending),
+            ("POST", "/api/stalker-private/sessions/{session_id}/runs/{run_id}/approvals/{request_id}",
+             self._handle_stalker_native_decision),
             ("POST", "/v1/runs/{run_id}/steer", self._handle_steer_run),
             ("POST", "/v1/runs/{run_id}/stop", self._handle_stop_run),
         ]
@@ -3351,6 +3357,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 "session_chat": True,
                 "session_chat_streaming": True,
                 "stalker_private_admission": self._stalker_admission_available(),
+                "stalker_native_todo": self._stalker_todo_available(),
                 "session_fork": True,
                 "session_model_lock": True,
                 "admin_config_rw": False,
@@ -4677,6 +4684,52 @@ class APIServerAdapter(BasePlatformAdapter):
             and configured(self._stalker_bridge_token, self._expected_api_key(), self._host)
         )
 
+    def _stalker_todo_available(self):
+        return self._stalker_native_todo_enabled and self._stalker_admission_available()
+
+    def _stalker_native_approval_run(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied, parse_scope
+        if not self._stalker_todo_available() or self._check_auth(request) is not None:
+            raise AdmissionDenied()
+        scope = parse_scope(request.headers, self._stalker_bridge_token,
+                            request.match_info["session_id"])
+        run = self._stalker_native_todo_runs.get(request.match_info["run_id"])
+        if (run is None or not run.live or run.bound_scope != scope or
+                not run.admission.resolve(scope, run.upstream)):
+            raise AdmissionDenied()
+        return run
+
+    async def _handle_stalker_native_pending(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied
+        try:
+            run = self._stalker_native_approval_run(request)
+        except AdmissionDenied:
+            return web.json_response(_openai_error("Private approval denied"), status=403)
+        return web.json_response({"approvals": run.guard.pending(run.bound_scope)})
+
+    async def _handle_stalker_native_decision(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied
+        from gateway.stalker_tool_guard import Refused
+        try:
+            run = self._stalker_native_approval_run(request)
+        except AdmissionDenied:
+            return web.json_response(_openai_error("Private approval denied"), status=403)
+        try:
+            body = await request.json()
+            rid = request.match_info["request_id"]
+            if (not re.fullmatch(r"[a-f0-9]{32}", rid) or not isinstance(body, dict)
+                    or set(body) != {"choice"} or body["choice"] not in ("once", "deny")):
+                raise ValueError()
+        except (ValueError, TypeError, RecursionError):
+            return web.json_response(_openai_error("Invalid private approval decision"), status=400)
+        try:
+            accepted = run.guard.decide(run.bound_scope, rid, body["choice"])
+        except Refused:
+            accepted = False
+        if not accepted:
+            return web.json_response(_openai_error("Private approval not pending"), status=409)
+        return web.json_response({"accepted": True})
+
     @_admit_api_agent_request
     async def _handle_session_chat_stream(self, request: "web.Request") -> "web.StreamResponse":
         """POST /api/sessions/{session_id}/chat/stream — SSE wrapper over _run_agent."""
@@ -4687,6 +4740,7 @@ class APIServerAdapter(BasePlatformAdapter):
         from gateway.stalker_native_admission import AdmissionDenied, NativeAdmission, parse_scope
         private_scope = None
         native_run_id = None
+        admission = None
         if self._stalker_private_profile or any(
             h in request.headers for h in ("X-Stalker-Scope", "X-Stalker-Bridge-Token")
         ):
@@ -4725,9 +4779,8 @@ class APIServerAdapter(BasePlatformAdapter):
         if private_scope is not None:
             from hermes_constants import get_hermes_home
             try:
-                NativeAdmission(get_hermes_home() / "stalker" / "native-admission.db").reserve(
-                    private_scope, native_run_id
-                )
+                admission = NativeAdmission(get_hermes_home() / "stalker" / "native-admission.db")
+                admission.reserve(private_scope, native_run_id)
             except (AdmissionDenied, OSError, sqlite3.Error):
                 return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         if not self._persist_session_runtime_lock(session_id, runtime_request):
@@ -4817,6 +4870,16 @@ class APIServerAdapter(BasePlatformAdapter):
                 event_name = event_type.replace("tool.", "tool.")
                 _enqueue(event_name, {"message_id": message_id, "tool_name": tool_name, "preview": preview, "args": args})
 
+        private_todo = None
+        if private_scope is not None and self._stalker_todo_available():
+            from gateway.stalker_native_admission import NativeTodoRun
+            from hermes_cli.stalker_permissions import ApprovalLedger
+            private_todo = NativeTodoRun(
+                private_scope, run_id, admission,
+                ApprovalLedger(get_hermes_home() / "stalker" / "native-approvals.db"), _enqueue
+            )
+            self._stalker_native_todo_runs[run_id] = private_todo
+
         async def _run_and_signal() -> None:
             try:
                 await queue.put(_event_payload("run.started", {
@@ -4841,6 +4904,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     route_source=runtime_request.get("route_source") or "global",
                     confirmed_runtime_lock=lock_active,
                     **({"stalker_private_scope": private_scope} if private_scope is not None else {}),
+                    **({"stalker_native_todo": private_todo} if private_todo is not None else {}),
                     **agent_overrides,
                 )
                 # A stopped/failed turn can return a structured result without
@@ -4922,6 +4986,9 @@ class APIServerAdapter(BasePlatformAdapter):
                 )
                 await queue.put(_event_payload("error", {"message": _redact_api_error_text(exc)}))
             finally:
+                if private_todo is not None:
+                    private_todo.close()
+                    self._stalker_native_todo_runs.pop(run_id, None)
                 self._active_run_agents.pop(run_id, None)
                 self._stopping_run_ids.discard(run_id)
                 await queue.put(_event_payload("done", {}))
@@ -7221,6 +7288,7 @@ class APIServerAdapter(BasePlatformAdapter):
         route_source: str = "global",
         confirmed_runtime_lock: bool = False,
         stalker_private_scope=None,
+        stalker_native_todo=None,
     ) -> tuple:
         """
         Create an agent and run a conversation in a thread executor.
@@ -7305,6 +7373,15 @@ class APIServerAdapter(BasePlatformAdapter):
                         # per-action remote decision/claim route is wired.
                         agent.tools = []
                         agent.valid_tool_names = set()
+                        if stalker_native_todo is not None:
+                            agent._stalker_native_todo = stalker_native_todo
+                            # Only the read form of the existing Hermes tool schema.
+                            agent.tools = [{"type": "function", "function": {
+                                "name": "todo",
+                                "description": "Read the current conversation's task list after user approval.",
+                                "parameters": {"type": "object", "properties": {}, "additionalProperties": False}
+                            }}]
+                            agent.valid_tool_names = {"todo"}
                     if agent_ref is not None:
                         agent_ref[0] = agent
                     if active_run_id:
@@ -8079,6 +8156,8 @@ class APIServerAdapter(BasePlatformAdapter):
             return auth_err
 
         run_id = request.match_info["run_id"]
+        if run_id in self._stalker_native_todo_runs:
+            return web.json_response(_openai_error("Use exact private approval route"), status=403)
         status = self._run_statuses.get(run_id)
         if status is None:
             return web.json_response(
@@ -8227,6 +8306,9 @@ class APIServerAdapter(BasePlatformAdapter):
             return auth_err
 
         run_id = request.match_info["run_id"]
+        private_todo = self._stalker_native_todo_runs.get(run_id)
+        if private_todo is not None:
+            private_todo.close()
         agent = self._active_run_agents.get(run_id)
         task = self._active_run_tasks.get(run_id)
 

@@ -90,3 +90,45 @@ class NativeAdmission:
                 WHERE r.run_id=? AND r.session_id=?""",
                 (scope.run_id, scope.session_id)).fetchone()
             return row == (upstream, scope.owner, scope.mode)
+
+
+class NativeTodoRun:
+    """Single private native run, with exact local scope and its own approval wait."""
+
+    def __init__(self, scope, upstream, admission, ledger, emit):
+        from gateway.stalker_tool_guard import ToolGuard
+        self.bound_scope = scope
+        self.upstream = upstream
+        self.admission = admission
+        self.emit = emit
+        self.live = True
+        self.runs = self
+        self.history = self
+        self.guard = ToolGuard(self, ledger)
+
+    def get(self, owner, run_id):
+        from gateway.stalker_tool_guard import Refused
+        scope = self.bound_scope
+        if not self.live or owner != scope.owner or run_id != scope.run_id:
+            raise Refused()
+        if not self.admission.resolve(scope, self.upstream):
+            raise Refused()
+        return {"id": run_id, "owner": owner, "thread": scope.session_id, "status": "running"}
+
+    def require(self, owner, sid):
+        from gateway.stalker_tool_guard import Refused
+        scope = self.bound_scope
+        if not self.live or (owner, sid) != (scope.owner, scope.session_id):
+            raise Refused()
+        return {"owner": owner, "id": sid, "mode": scope.mode, "state": "ready"}
+
+    def close(self):
+        self.live = False
+        self.guard.cancel(self.bound_scope)
+
+    def execute(self, call_id, arguments, store):
+        from gateway.stalker_tool_guard import Refused
+        if not self.live or not isinstance(call_id, str) or not 0 < len(call_id) <= 256:
+            raise Refused()
+        return self.guard.read_todo(self.bound_scope, arguments=arguments, store=store,
+                                    emit=self.emit, model_call_id=call_id)

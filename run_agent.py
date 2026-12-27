@@ -8330,7 +8330,21 @@ class AIAgent:
         # dispatcher is connected. Other Hermes surfaces are unchanged.
         if getattr(self, "_stalker_private_scope", None) is not None:
             from agent.tool_executor import _append_cancelled_tool_results
-            _append_cancelled_tool_results(messages, tool_calls, reason="private Stalker tool policy")
+            from agent.tool_dispatch_helpers import make_tool_result_message
+            from gateway.stalker_tool_guard import Refused
+            private = getattr(self, "_stalker_native_todo", None)
+            for call in tool_calls:
+                if private is None or call.function.name != "todo":
+                    _append_cancelled_tool_results(messages, [call], reason="private Stalker tool policy")
+                    continue
+                try:
+                    args = json.loads(call.function.arguments)
+                    result = private.execute(call.id, args, self._todo_store)
+                except (ValueError, TypeError, Refused):
+                    _append_cancelled_tool_results(messages, [call], reason="private Stalker tool policy")
+                    continue
+                messages.append(make_tool_result_message("todo", json.dumps(result), call.id,
+                                                         effect_disposition="none"))
             return
 
         # Allow _vprint during tool execution even with stream consumers

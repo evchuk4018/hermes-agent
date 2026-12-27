@@ -78,7 +78,7 @@ class ToolGuard:
                 if p.scope == scope:
                     resolve_gateway_approval(p.gateway_key, "deny", request_id=p.request_id)
 
-    def read_todo(self, scope, *, arguments, store, emit):
+    def read_todo(self, scope, *, arguments, store, emit, model_call_id=None):
         """Execute the native Hermes todo read only; reject mutation and all other tools.
 
         Trusted server code supplies the current run's TodoStore and event sink.
@@ -91,6 +91,8 @@ class ToolGuard:
 
         if (type(arguments) is not dict or arguments or not isinstance(store, TodoStore)
                 or self.scope(scope.owner, scope.run_id) != scope):
+            raise Refused()
+        if model_call_id is not None and not self.ledger.reserve_model_call(scope, model_call_id):
             raise Refused()
         action = Action.freeze("todo", arguments)
         grant = frozenset({action})

@@ -40,3 +40,30 @@ allows session/always choices. The new local route does forward the exact
 request ID and admits once/deny only. Remote integration requires explicit
 exact-action validation and an equivalent guard before native dispatch, not
 just filtering events after execution. Native remote tools remain disabled.
+
+### Explicitly opted-in native todo read
+
+An isolated native listener can opt in with profile setting
+`stalker_private_profile: default`, its separate private server secret
+`STALKER_PRIVATE_BRIDGE_TOKEN`, and **only for a reviewed native todo fixture**
+`stalker_native_todo_enabled: true`. The listener must bind a numeric loopback
+address. The ordinary native bearer does not authorize the new private routes.
+The verified edge-owned scope is locked in `stalker/native-admission.db`; each
+local request maps once to a native run. The optional task-list adapter
+exposes only its empty-object read schema, and the actual native model batch
+dispatcher blocks every other call before the usual parallel/sequential
+executors. Provider tool IDs are consumed durably (replay denied). For each
+approved task-list read, the exact native queue ID plus full bound scope must
+match before claim; the approval journal is `stalker/native-approvals.db`.
+The native approval routes accept only once/deny and never route through FIFO or
+resolve-all. Closing/stopping a run revokes unresolved local requests.
+
+Native endpoints, available only to the authenticated typed bridge:
+GET /api/stalker-private/sessions/{session_id}/runs/{upstream_run_id}/approvals;
+POST the same plus /{request_id}. The private run-scope header contains owner,
+session_id, local run_id and mode; the native run ID is separately in the path
+and must match the durable mapping. Use the existing approval card and surface
+selection only after the server acknowledges the exact decision. Real
+network/provider/account access and broad browser, recurring task, file,
+purchase, code and connector execution remain disabled. The deployment must
+not enable the fixture flag merely because this code exists.

@@ -1,0 +1,192 @@
+"""Behavior of the authenticated edge with the actual Hermes HTTP handlers and DB.
+
+The provider's run method alone is deterministic; no network provider, account,
+tool execution or homelab is used.
+"""
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+import aiohttp
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from gateway.config import PlatformConfig
+from gateway.platforms.api_server import APIServerAdapter
+from gateway.stalker_history import History, Conflict, Missing
+from gateway.stalker_lifecycle import Runs
+from gateway.stalker_routes import register
+from gateway.stalker_session_remote import SessionRemote
+from hermes_state import SessionDB
+from tests.gateway.test_session_api import _create_session_app
+
+
+KEY = 'local-only-test-credential-key'
+LOCK = {'provider':'nous','model':'test/local','require_model_lock':True}
+
+
+@asynccontextmanager
+async def pair(tmp_path, generate):
+    db = SessionDB(tmp_path/'state.db')
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'key':KEY}))
+    adapter._session_db = db
+    adapter._resolve_route = lambda _: None
+    async def run(**kwargs):
+        assert kwargs['confirmed_runtime_lock'] is True
+        return await generate(adapter, db, kwargs)
+    adapter._run_agent = run
+    upstream = _create_session_app(adapter)
+    upstream.router.add_get('/v1/runs/{run_id}',adapter._handle_get_run)
+    upstream.router.add_post('/v1/runs/{run_id}/stop',adapter._handle_stop_run)
+    try:
+        async with TestServer(upstream) as server, aiohttp.ClientSession(trust_env=False) as http:
+            config = SimpleNamespace(upstream=str(server.make_url('')).rstrip('/'),key=KEY,timeout=10)
+            remote = SessionRemote(SimpleNamespace(http=http, config=config))
+            @web.middleware
+            async def test_auth(req, handler):
+                if req.headers.get('Authorization') not in ('Bearer a','Bearer b'):
+                    raise web.HTTPUnauthorized()
+                req['owner'] = req.headers['Authorization'][-1]
+                return await handler(req)
+            async def admit(req, row, selected):
+                assert row['owner'] == req['owner'] and not selected
+                return LOCK
+            app = web.Application(middlewares=[test_auth])
+            engine = register(app, History(tmp_path/'stalker.db'), lambda _:remote, admit)
+            async with TestClient(TestServer(app),headers={'Authorization':'Bearer a'}) as cli:
+                yield cli,engine,db
+    finally:
+        db.close()
+
+
+async def body(resp, code=200):
+    assert resp.status==code, await resp.text()
+    return await resp.json()
+
+
+async def create(cli, mode='chats'):
+    return (await body(await cli.post('/api/stalker/'+mode), 201 if mode=='chats' else 200))['id']
+
+
+async def submit(cli, sid, text='hello', key='abc'):
+    return await body(await cli.post(f'/api/stalker/sessions/{sid}/runs',
+                      json={'requestId':key,'text':text}),202)
+
+
+async def state(cli, run, predicate):
+    async with asyncio.timeout(10):
+        while True:
+            current = await body(await cli.get('/api/stalker/runs/'+run))
+            if predicate(current):
+                return current
+            await asyncio.sleep(.02)
+
+
+def finish(db, kwargs):
+    sid,text=kwargs['session_id'],kwargs['user_message']
+    assert kwargs['requested_runtime']['model']=='test/local' and kwargs['requested_runtime']['provider']=='nous'
+    db.append_message(sid,'user',text)
+    db.append_message(sid,'assistant','final '+text)
+    return {'session_id':sid, 'final_response':'final '+text,
+            'runtime':{'provider':'nous','model':'test/local'}},{'total_tokens':1}
+
+
+@pytest.mark.asyncio
+async def test_incremental_resume_idempotence_two_clients_and_restart(tmp_path):
+    release = asyncio.Event()
+    calls=[]
+    async def generate(adapter, db, kw):
+        calls.append(kw['session_id'])
+        kw['stream_delta_callback']('first')
+        await release.wait()
+        return finish(db,kw)
+    async with pair(tmp_path,generate) as (cli,engine,db):
+        home,a,b=await create(cli,'agent'),await create(cli),await create(cli)
+        assert await create(cli,'agent')==home and len({home,a,b})==3
+        for sid,key in ((a,'1'),(b,'2'),(home,'3')):
+            run=await submit(cli,sid,'message '+key,key)
+            assert await state(cli,run['id'],lambda s:s['text']=='first')
+            if sid==a:
+                first=run['id']
+                same=await submit(cli,a,'message 1','1')
+                assert same['id']==first
+                assert (await cli.post(f'/api/stalker/sessions/{a}/runs',json={'requestId':'1','text':'changed'})).status==409
+                assert (await cli.post(f'/api/stalker/sessions/{a}/runs',json={'requestId':'different','text':'new'})).status==409
+                assert (await cli.get('/api/stalker/runs/'+first,headers={'Authorization':'Bearer b'})).status==404
+        stream=await cli.get('/api/stalker/runs/'+first+'/events')
+        assert b'first' in await stream.content.readuntil(b'\n\n')
+        stream.close()
+        release.set()
+        assert (await state(cli,first,lambda s:s['status']=='completed'))['text']=='final message 1'
+        assert len(calls)==3
+        await asyncio.gather(*list(engine.tasks.values()))
+    async with pair(tmp_path,generate) as (cli,engine,db):
+        assert await create(cli,'agent')==home
+        for sid,n in ((a,'1'),(b,'2'),(home,'3')):
+            hist=await body(await cli.get(f'/api/stalker/sessions/{sid}/messages'))
+            assert [m['content'] for m in hist['messages']]==['message '+n,'final message '+n]
+            assert hist['latestRun']['status']=='completed'
+        assert (await submit(cli,a,'message 1','1'))['id']==first
+        assert len(calls)==3
+        assert (await cli.get(f'/api/stalker/sessions/{a}/messages',headers={'Authorization':'Bearer b'})).status==404
+        assert not (await body(await cli.get('/api/stalker/chats',headers={'Authorization':'Bearer b'})))['chats']
+        await body(await cli.patch(f'/api/stalker/chats/{a}',json={'title':'Updated title'}))
+        assert [r['id'] for r in (await body(await cli.get('/api/stalker/chats?q=message%201')))['chats']]==[a]
+        page=await body(await cli.get('/api/stalker/chats?limit=1'))
+        import json
+        nextpage=await body(await cli.get('/api/stalker/chats',params={'limit':'1','before':json.dumps(page['next'])}))
+        assert {page['chats'][0]['id'], nextpage['chats'][0]['id']}=={a,b}
+        assert (await cli.delete('/api/stalker/chats/'+home,json={'confirm':home})).status==404
+        assert (await cli.delete('/api/stalker/chats/'+a,json={'confirm':b})).status==409
+        assert (await cli.delete('/api/stalker/chats/'+a,json={'confirm':a},headers={'Authorization':'Bearer b'})).status==404
+        assert (await cli.delete('/api/stalker/chats/'+a,json={'confirm':a})).status==200
+        assert db.get_session(a) is None
+        assert (await cli.get('/api/stalker/runs/'+first)).status==404
+
+
+@pytest.mark.asyncio
+async def test_native_stop_vs_structured_failure(tmp_path):
+    from unittest.mock import Mock
+    entered=asyncio.Event()
+    async def generate(adapter, db, kw):
+        if kw['user_message']=='bad':
+            return {'failed':True,'error':'fake provider failure','final_response':'not success'},{}
+        rid=kw['active_run_id']
+        agent=Mock()
+        agent.interrupt.side_effect=lambda *a,**k: entered.set()
+        adapter._active_run_agents[rid]=agent
+        kw['stream_delta_callback']('partial')
+        await entered.wait()
+        return {'interrupted':True,'final_response':'fake complete'},{}
+    async with pair(tmp_path,generate) as (cli,engine,db):
+        sid=await create(cli)
+        r=await submit(cli,sid)
+        await state(cli,r['id'],lambda s:s['text']=='partial')
+        await body(await cli.post('/api/stalker/runs/'+r['id']+'/stop'))
+        cancelled=await state(cli,r['id'],lambda s:s['status']=='cancelled')
+        assert cancelled['text']=='partial'
+        failed=await submit(cli,sid,'bad','retry')
+        await state(cli,failed['id'],lambda s:s['status']=='failed')
+
+
+def test_repeated_out_of_order_events_and_terminal_are_sticky(tmp_path):
+    history=History(tmp_path/'db')
+    sid=history.mark_ready('a',history.allocate('a','chat')['id'])['id']
+    runs=Runs(history)
+    row,_=runs.reserve('a',sid,'req','a','route')
+    rid=row['id']
+    def event(seq,name,**data):
+        runs.ingest('a',rid,name,{'run_id':'run_a','session_id':sid,'seq':seq,**data})
+    event(1,'run.started')
+    event(2,'assistant.delta',delta='ab')
+    event(2,'assistant.delta',delta='ab')
+    with pytest.raises(Conflict):
+        event(4,'assistant.delta',delta='lost prior')
+    event(3,'assistant.completed',content='final')
+    event(4,'run.completed')
+    event(5,'assistant.delta',delta='late')
+    assert runs.get('a',rid)['output']=='final'
+    with pytest.raises(Missing):
+        runs.get('b',rid)
+    assert Runs(History(tmp_path/'db')).get('a',rid)['status']=='completed'

@@ -4778,6 +4778,17 @@ class APIServerAdapter(BasePlatformAdapter):
                     confirmed_runtime_lock=lock_active,
                     **agent_overrides,
                 )
+                # A stopped/failed turn can return a structured result without
+                # raising. Never seal its partial text as a successful reply.
+                if run_id in self._stopping_run_ids or (isinstance(result, dict) and result.get("interrupted")):
+                    self._set_run_status(run_id, "cancelled", last_event="run.cancelled")
+                    await queue.put(_event_payload("run.cancelled", {"partial": True}))
+                    return
+                if isinstance(result, dict) and result.get("failed"):
+                    error = _redact_api_error_text(result.get("error") or "Agent run failed")
+                    self._set_run_status(run_id, "failed", error=error, last_event="run.failed")
+                    await queue.put(_event_payload("error", {"message": error}))
+                    return
                 final_response = _resolve_media_to_data_urls(result.get("final_response", "") if isinstance(result, dict) else "")
                 effective_session_id = result.get("session_id", session_id) if isinstance(result, dict) else session_id
                 turn_messages = self._turn_transcript_messages(history, user_message, result) if isinstance(result, dict) else []
@@ -4828,6 +4839,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     "completed",
                     session_id=effective_session_id,
                     usage=usage,
+                    output=final_response,
                     last_event="run.completed",
                     **({"pending_steer": pending_steer} if pending_steer else {}),
                 )
@@ -4845,6 +4857,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 await queue.put(_event_payload("error", {"message": _redact_api_error_text(exc)}))
             finally:
                 self._active_run_agents.pop(run_id, None)
+                self._stopping_run_ids.discard(run_id)
                 await queue.put(_event_payload("done", {}))
                 await queue.put(None)
 
@@ -7346,6 +7359,8 @@ class APIServerAdapter(BasePlatformAdapter):
                     return (
                         {
                             "final_response": f"⚠️ Provider authentication failed: {exc}",
+                            "failed": True,
+                            "error": "Provider authentication failed",
                             "messages": [],
                             "api_calls": 0,
                             "tools": [],

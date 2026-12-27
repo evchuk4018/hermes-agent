@@ -11,3 +11,32 @@
 5. On run cancellation call `cancel` before allowing any more dispatch; a completed dispatch claim cannot be undone. Record a confirmed result with `finish`. A lost worker after claim is an uncertain outcome: reconcile rather than replay. Apply this same guard to direct API calls, model tool callbacks and delegated paths; any uncovered path must stay unavailable. Complete integration tests on those actual routes and the existing card before enabling anything in production.
 
 The ledger upper bound recognizes the existing Hermes names `web_search`, `browser_navigate`, and `cronjob`. Chat cannot use the latter two even with an exact grant. All recognized actions still require an explicit server grant **and** a one-time owner decision. No raw payload/result/error is stored in its audit; scope metadata and proposal digests are sensitive local state. Set retention, private filesystem permissions, and a request quota at integration.
+
+## Local integration and verified scope
+
+`gateway.stalker_tool_guard.ToolGuard` now binds an existing native Hermes
+`todo` read to the authoritative #19/#20 `engine.runs.get(owner, run_id)`
+and `engine.history.require(owner, thread)` registry. On the authenticated edge
+before its static catch-all, instantiate `ToolGuard(engine, ledger)` and call
+`register_tool_approval_routes(app, guard)`; wire the engine's stop hook to
+`guard.cancel(scope)` before marking a run stopping. The only available action
+adapter accepts an empty argument object and a trusted run-local TodoStore;
+never expose a client route to invoke it or supply arbitrary arguments.
+The existing QuestionCard is reused by `LiveApprovalCard`, marking selection
+only after actual server acknowledgement, not implying execution completion.
+
+The tests exercise actual HTTP routes using fixture auth, native Hermes
+approval queue and native in-memory todo execution, with approve/reject/cancel
+and duplicate-decisions rejected. No model provider is invoked. This adapter
+is not connected to the remote model executor or mounted in the production
+bridge on this commit. Its pending map is ephemeral: absence after a restart
+is fail-closed, and the durable journal prevents replay of an already claimed
+action. No generalized tool handler is admitted.
+
+**Do not expose the current native HTTP run-approval endpoint directly.** In
+the reviewed base, `_handle_run_approval` does not forward a request ID to
+`resolve_gateway_approval`; it can resolve the oldest call or all calls and
+allows session/always choices. The new local route does forward the exact
+request ID and admits once/deny only. Remote integration requires explicit
+exact-action validation and an equivalent guard before native dispatch, not
+just filtering events after execution. Native remote tools remain disabled.

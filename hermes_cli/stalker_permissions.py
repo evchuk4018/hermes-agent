@@ -16,8 +16,8 @@ import time
 # This is an upper bound, NOT a default grant. No general shell, unrestricted
 # file/Python, raw connector, delegate, or arbitrary MCP forwarding.
 _TOOLS = {
-    "chat": frozenset({"web_search"}),
-    "agent": frozenset({"web_search", "browser_navigate", "cronjob"}),
+    "chat": frozenset({"web_search", "todo"}),
+    "agent": frozenset({"web_search", "browser_navigate", "cronjob", "todo"}),
 }
 
 
@@ -184,6 +184,13 @@ class ApprovalLedger:
                 return False
             self._set(db, row[0], "completed" if succeeded else "failed")
             return True
+
+    def withdraw(self, scope, request_id):
+        """Invalidate a proposed call whose upstream wait ended without use."""
+        with self._write() as db:
+            row = self._entry(db, scope, request_id)
+            if row and row[4] in {"pending", "approved"}:
+                self._set(db, row[0], "revoked")
 
     def cancel(self, scope):
         """Stop pending, approved, and future calls; cannot undo a claimed tool."""

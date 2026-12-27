@@ -47,23 +47,31 @@ class Engine:
             row = await asyncio.to_thread(self.history.mark_ready, owner, row['id'])
         return thread(row)
 
-    async def start(self, remote, owner, sid, request, text, lock):
+    async def start(self, remote, owner, sid, request, text, lock, *, preflight=None):
         if not isinstance(lock,dict) or not lock.get('model') or not lock.get('provider') or lock.get('require_model_lock') is not True:
             raise ValueError('A confirmed, server-selected model route is required')
         route = json.dumps([lock['provider'], lock['model'], *_pins(lock)], separators=(',', ':'))
         baseline = await remote.baseline(sid)
+        if preflight is not None:
+            await preflight()
         row, new = await asyncio.to_thread(self.runs.reserve, owner, sid, request, text, route, baseline)
         if new:
             rid = row['id']
-            task = asyncio.create_task(self.consume(remote, owner, rid, sid, text, lock))
+            task = asyncio.create_task(self.consume(remote, owner, rid, sid, text, lock, preflight=preflight))
             self.tasks[rid] = task
             task.add_done_callback(lambda _: self.tasks.pop(rid, None))
         return view(row)
 
-    async def consume(self, remote, owner, rid, sid, text, lock):
+    async def consume(self, remote, owner, rid, sid, text, lock, *, preflight=None):
         try:
             bound = await asyncio.to_thread(self.history.require, owner, sid)
             scope = {'owner':owner, 'run_id':rid, 'session_id':sid, 'mode':bound['mode']}
+            if preflight is not None:
+                try:
+                    await preflight()
+                except (Missing, Conflict, ValueError):
+                    # No upstream invocation occurred.
+                    raise NotDispatched(409) from None
             async for name,event in remote.stream(sid, text, lock, scope=scope):
                 # The first authoritative runtime observation must agree with
                 # Hermes' locked-session contract, never trust user fields.
@@ -159,7 +167,7 @@ class Engine:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def register(app, history, remote_for, admit, *, summarize=None):
+def register(app, history, remote_for, admit, *, summarize=None, recall=None):
     """admit(request, authorized_thread, route_id) -> awaitable frozen lock fields."""
     engine = Engine(history, summarize)
     async def cleanup(_app):
@@ -254,14 +262,30 @@ def register(app, history, remote_for, admit, *, summarize=None):
     async def start(req, owner, remote):
         sid = req.match_info['sid']
         row = await asyncio.to_thread(history.require, owner, sid)
-        data = await json_body(req, ['text','requestId'], ['routeId'])
-        seen = await asyncio.to_thread(engine.runs.receipt, owner, sid, data['requestId'], data['text'],data.get('routeId'))
+        data = await json_body(req, ['text','requestId'], ['routeId','recall'])
+        text = data['text']
+        if 'recall' in data:
+            if recall is None:
+                raise web.HTTPServiceUnavailable(reason="Recall is unavailable")
+            if row['mode'] != 'agent':
+                raise Missing()
+            text = await asyncio.to_thread(recall.selected_prompt, owner, sid, text, data['recall'])
+        seen = await asyncio.to_thread(engine.runs.receipt, owner, sid, data['requestId'], text,data.get('routeId'))
         if seen:
             return web.json_response(view(seen),status=202)
         # Browser may specify only an operator-approved catalog ID; tool policy
         # is applied by admission on the server, never via client instructions.
         lock = await admit(req, row, data.get('routeId'))
-        return web.json_response(await engine.start(remote, owner, sid, data['requestId'], data['text'], lock),status=202)
+        preflight = None
+        if 'recall' in data:
+            async def preflight():
+                # Admission and baseline can await: revalidate at reservation
+                # and again immediately before native dispatch.
+                checked = await asyncio.to_thread(recall.selected_prompt, owner, sid, data['text'], data['recall'])
+                if checked != text:
+                    raise Conflict('Recall evidence changed')
+        return web.json_response(await engine.start(remote, owner, sid, data['requestId'], text, lock,
+                                                    preflight=preflight),status=202)
 
     @route('GET','/runs/{rid}')
     async def get(req, owner, remote):

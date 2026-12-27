@@ -27,7 +27,7 @@ LOCK = {'provider':'nous','model':'test/local','require_model_lock':True}
 
 
 @asynccontextmanager
-async def pair(tmp_path, generate):
+async def pair(tmp_path, generate, *, recall_enabled=False):
     db = SessionDB(tmp_path/'state.db')
     adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'key':KEY}))
     adapter._session_db = db
@@ -53,9 +53,22 @@ async def pair(tmp_path, generate):
                 assert row['owner'] == req['owner'] and not selected
                 return LOCK
             app = web.Application(middlewares=[test_auth])
-            engine = register(app, History(tmp_path/'stalker.db'), lambda _:remote, admit)
-            async with TestClient(TestServer(app),headers={'Authorization':'Bearer a'}) as cli:
-                yield cli,engine,db
+            history = History(tmp_path/'stalker.db')
+            if recall_enabled:
+                from gateway.stalker_context import ScopedRecall
+                from gateway.stalker_extensions import register_context
+                read_only = SessionDB(db.db_path, read_only=True)
+                recall = ScopedRecall(history, read_only)
+                register_context(app, history, sessions=read_only, recall=recall)
+            else:
+                read_only = recall = None
+            try:
+                engine = register(app, history, lambda _:remote, admit, recall=recall)
+                async with TestClient(TestServer(app),headers={'Authorization':'Bearer a'}) as cli:
+                    yield cli,engine,db
+            finally:
+                if read_only:
+                    read_only.close()
     finally:
         db.close()
 
@@ -241,3 +254,89 @@ async def test_restart_after_ambiguous_dispatch_never_resends(tmp_path):
         reopened.runs.receipt('a',sid,'request','hello','different-alias')
     with pytest.raises(Conflict):
         reopened.runs.reserve('a',sid,'different','hello','["p","alias","p","physical"]')
+
+
+@pytest.mark.asyncio
+async def test_native_agent_answer_uses_only_explicit_revision_matched_shared_quote(tmp_path):
+    import json
+    seen = []
+    async def generate(adapter, db, kwargs):
+        sid, prompt = kwargs['session_id'], kwargs['user_message']
+        seen.append(prompt)
+        # Deterministic provider seam, no network, no real model or account.
+        if '\n[Owner-selected excerpts' in prompt:
+            evidence = json.loads(prompt.rsplit("\n",1)[1])
+            assert len(evidence) == 1
+            quote = evidence[0]
+            assert quote["text"] == "My favorite color is emerald."
+            response = "Emerald (source " + quote["session_id"] + ":" + str(quote["message_id"]) + ")"
+        else:
+            response = "No selected recall evidence."
+        db.append_message(sid, 'user', prompt)
+        db.append_message(sid, 'assistant', response)
+        return {"session_id":sid, "final_response":response,
+                "runtime":{"provider":"nous", "model":"test/local", "model_lock":"confirmed"}}, {}
+
+    async with pair(tmp_path, generate, recall_enabled=True) as (cli,engine,db):
+        agent = await create(cli, "agent")
+        source, private = await create(cli), await create(cli)
+        foreign = engine.history.mark_ready("b", engine.history.allocate("b","chat")["id"])["id"]
+        db.create_session(foreign, source="hermes_browser")
+        mid = db.append_message(source, "user", "My favorite color is emerald.")
+        db.append_message(source, "user", "Another color choice is bright red.")
+        db.append_message(private, "user", "Private color choice is blue.")
+        db.append_message(foreign, "user", "Foreign color choice is purple.")
+        root="/api/stalker/sessions/"
+        peek=root+agent+"/recall"
+        assert (await body(await cli.post(peek,json={"query":"color"})))["quotes"] == []
+        assert (await cli.put(root+source+"/share-with-agent",json={"enabled":True})).status == 204
+        values=(await body(await cli.post(peek,json={"query":"color"})))["quotes"]
+        assert len(values)==2 and all(q["session_id"]==source for q in values)
+        q = next(q for q in values if q["message_id"]==mid)
+        pick={k:q[k] for k in ("session_id","message_id","revision","text")}
+        selection={"query":"color","quotes":[pick]}
+        run_path=root+agent+"/runs"
+        payload={"requestId":"approved-recall","text":"What is my favorite color?", "recall":selection}
+        # A quote selection cannot be smuggled into a distinct Chat mode.
+        assert (await cli.post(root+private+"/runs",json=payload)).status==404
+        bad={**payload,"requestId":"tampered","recall":{"query":"color","quotes":[{**pick,"text":"purple"}]}}
+        assert (await cli.post(run_path,json=bad)).status==404
+        assert not seen
+        result=await body(await cli.post(run_path,json=payload),202)
+        ready=await state(cli,result["id"],lambda s:s["status"] in ("completed","failed"))
+        assert ready["status"]=="completed" and ready["text"]==f"Emerald (source {source}:{mid})"
+        assert len(seen)==1 and "bright red" not in seen[0] and "purple" not in seen[0] and "blue" not in seen[0]
+        duplicate=await body(await cli.post(run_path,json=payload),202)
+        assert duplicate["id"]==result["id"] and len(seen)==1
+        changed={**payload,"text":"Changed question"}
+        assert (await cli.post(run_path,json=changed)).status==409
+        # Ordinary send omits recall, despite existing share grants and terms.
+        ordinary=await submit(cli,agent,text="What is my favorite color?",key="ordinary")
+        ready=await state(cli,ordinary["id"],lambda s:s["status"] in ("completed","failed"))
+        assert ready["text"]=="No selected recall evidence." and seen[-1]=="What is my favorite color?"
+        assert (await cli.put(root+source+"/share-with-agent",json={"enabled":False})).status==204
+        assert (await cli.post(run_path,json={**payload,"requestId":"revoked"})).status==404
+        assert len(seen)==2
+
+
+@pytest.mark.asyncio
+async def test_recall_revocation_after_reservation_before_dispatch(tmp_path):
+    from gateway.stalker_routes import Engine
+    history=History(tmp_path/'stalker')
+    sid=history.mark_ready('a',history.allocate('a','agent')['id'])['id']
+    engine=Engine(history)
+    checks=[]
+    class Remote:
+        async def baseline(self, sid):
+            return 0
+        async def stream(self, *args, **kwargs):
+            pytest.fail("Revoked evidence reached native dispatch")
+            yield None
+    async def preflight():
+        checks.append(True)
+        if len(checks)>1:
+            raise Missing()
+    row=await engine.start(Remote(),'a',sid,'recall-request','selected evidence',LOCK,preflight=preflight)
+    await asyncio.gather(*engine.tasks.values())
+    assert checks==[True,True]
+    assert engine.runs.get('a',row['id'])['status']=='failed'

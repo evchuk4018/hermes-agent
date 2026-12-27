@@ -11,6 +11,7 @@ from aiohttp import web
 
 from gateway.stalker_activity_routes import register as register_activity
 from gateway.stalker_extensions import register_context
+from gateway.stalker_context import ScopedRecall
 from gateway.stalker_history import History
 from gateway.stalker_provider_routes import ProviderRoutes
 from gateway.stalker_providers import RouteError, usage_summary
@@ -57,10 +58,13 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
         except RouteError:
             raise web.HTTPConflict(reason="No authorized model route") from None
 
+    if sessions is not None and not sessions.read_only:
+        raise ValueError("Recall requires an explicitly bound read-only SessionDB")
+    recall = ScopedRecall(history, sessions) if sessions is not None else None
     engine = register_sessions(app, history, lambda req: SessionRemote(upstream_for(req)),
-                               admit, summarize=usage_summary)
+                               admit, summarize=usage_summary, recall=recall)
     # A native model proposes/executes only inside the authenticated gateway.
     # The edge never creates synthetic approvals or stores an independent grant.
     register_native_approvals(app, engine, lambda req: SessionRemote(upstream_for(req)))
-    register_context(app, history, sessions=sessions)
+    register_context(app, history, sessions=sessions, recall=recall)
     register_activity(app, history, activity)

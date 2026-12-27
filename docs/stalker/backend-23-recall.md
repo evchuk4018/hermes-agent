@@ -51,3 +51,50 @@ and both recall/share capabilities are false. Do not infer this binding from a
 loopback URL. Tests run the actual combined routes with a fixture auth layer
 and an explicitly read-only temporary SessionDB. Live bridge authorization,
 remote-profile mapping and model recall remain separate integration tasks.
+
+## Explicit selected recall in native Agent turns
+
+The real Agent send route can now accept one optional owner-selected preview:
+```json
+{
+  "text": "What did I say about training?",
+  "requestId": "unique-turn-id",
+  "recall": {
+    "query": "training",
+    "quotes": [
+      {"session_id":"stalker_…","message_id":123,
+       "revision":"<preview digest>", "text":"<exact preview excerpt>"}
+    ]
+  }
+}
+```
+
+The ordinary preview returns stable source/thread/message IDs, role,
+timestamp, source title, text, and a revision digest of the current source
+message. The send handler recomputes the bounded, still-authorized preview
+and exact-matches each selected quote, up to three. The owner must explicitly
+select the quote; no background lookup on ordinary sends and no access from
+ordinary Chat. Unknown, altered, hidden, revoked, private, or stale source
+references are denied. Provider admission and model lock still apply. The
+same exact enriched user message participates in the durable receipt identity,
+and evidence is revalidated at reservation and immediately before native
+dispatch. No arbitrary client grant, ambient full history, system-prompt
+mutation, auto-memory promotion, or new native model tool.
+
+The actual owner question is preserved verbatim at the start of the one user
+message, followed by only the approved excerpts in structured, explicitly
+untrusted JSON. The model is asked to cite source session/message IDs.
+The selected evidence becomes part of the Agent conversation and can be
+seen by the provider chosen for that turn; the user controls which excerpts
+are sent. Revocation prevents fresh retrieval and future sends, but cannot
+retroactively unsend a previously authorized turn or erase it from a model's
+existing conversation history. Keep old owner-visible receipts/history
+separate from new recall permission decisions.
+
+Tests exercise actual Hermes session HTTP handlers, native scoped stream,
+model lock/admission, actual temporary SessionDB and ledger, and a deterministic
+provider seam; only a synthetic selected excerpt reaches the fixture response,
+which includes the real source IDs. Tampered/foreign/mode/revoked selection
+and duplicate-ID mutation are rejected, regular sends do not add fresh
+cross-chat context, and late revocation before dispatch prevents native send.
+This is not a live real-provider/real-account citation-quality benchmark.

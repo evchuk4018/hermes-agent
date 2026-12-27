@@ -15,7 +15,7 @@ from gateway.stalker_history import Missing
 from gateway.stalker_worker import IsolatedPythonUnavailable, disabled_worker_routes
 
 
-def register_context(app, history, *, sessions=None):
+def register_context(app, history, *, sessions=None, recall=None):
     """Mount prior to the static SPA catch-all; never infer an upstream profile."""
     # No isolated executor is currently provisioned; never fall back to host Python.
     worker = IsolatedPythonUnavailable(history)
@@ -29,7 +29,7 @@ def register_context(app, history, *, sessions=None):
     if sessions is not None:
         if not sessions.read_only:
             raise ValueError("Recall requires an explicitly bound read-only SessionDB")
-        app.add_routes(recall_routes(ScopedRecall(history, sessions)))
+        app.add_routes(recall_routes(recall or ScopedRecall(history, sessions)))
     return files
 
 

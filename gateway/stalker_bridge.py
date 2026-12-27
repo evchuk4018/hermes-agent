@@ -133,7 +133,10 @@ HERMES = web.AppKey("hermes", Hermes)
 
 
 def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, sessions=None,
-               activity=None, development_probe=False):
+               activity=None, development_probe=False, fixture_research_provider=None):
+    if fixture_research_provider is not None and (
+            development_probe or urlsplit(config.origin).hostname not in ("127.0.0.1", "::1")):
+        raise ValueError("Research fixtures require a loopback owner workspace")
     if development_probe:
         if state_dir is not None or sessions is not None or activity is not None or not config.provider or not config.model:
             raise ValueError("The diagnostic endpoint cannot be combined with a workspace")
@@ -273,7 +276,8 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
         app.router.add_post('/api/stalker/messages', message)
     else:
         from gateway.stalker_workspace import register_workspace
-        register_workspace(app, state_dir, lambda req: req.app[HERMES], sessions=sessions, activity=activity)
+        register_workspace(app, state_dir, lambda req: req.app[HERMES], sessions=sessions, activity=activity,
+                           fixture_research_provider=fixture_research_provider)
     app.router.add_get('/{name:.*}', shell)
     return app
 

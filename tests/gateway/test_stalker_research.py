@@ -112,3 +112,57 @@ def test_unavailable_and_expired_research_never_dispatch(setup_db, tmp_path):
                                   json={"query":"public query"})
             assert resp.status == 503
     asyncio.run(exercise())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provisioned", [False, True])
+async def test_actual_composed_edge_research_is_owner_scoped_and_default_unavailable(tmp_path, provisioned):
+    import secrets
+    import aiohttp
+    from gateway.stalker_bridge import Config, create_app
+    from gateway.stalker_history import History
+
+    dist = tmp_path / "dist-live"
+    dist.mkdir()
+    (dist / "index.html").write_text('<meta name="stalker-mode" content="live">')
+    config = Config("http://127.0.0.1:4174", "http://127.0.0.1:1", None, None,
+                    secrets.token_urlsafe(32), secrets.token_urlsafe(32), stalker_bridge_token=secrets.token_urlsafe(32))
+    directory = tmp_path / "private"
+    provider = FixtureProvider()
+    app = create_app(config, dist, state_dir=directory,
+                     fixture_research_provider=provider if provisioned else None)
+    history = History(directory / "history.db")
+    mine = history.allocate("owner", "chat")["id"]
+    history.mark_ready("owner", mine)
+    foreign = history.allocate("other", "agent")["id"]
+    history.mark_ready("other", foreign)
+    path = f"/api/stalker/sessions/{mine}/research/proposals"
+    headers = {"Host":"127.0.0.1:4174", "Origin":config.origin}
+    auth = aiohttp.BasicAuth("owner", config.password)
+    async with TestClient(TestServer(app)) as client:
+        payload = {"query":"exact public search"}
+        assert (await client.post(path, headers=headers, json=payload)).status == 401
+        assert (await client.post(path, headers={**headers, "Origin":"https://example.org"},
+                                  auth=auth, json=payload)).status == 403
+        assert (await client.post(path.replace(mine, foreign), headers=headers,
+                                  auth=auth, json=payload)).status == 404
+        response = await client.post(path, headers=headers, auth=auth, json=payload)
+        if not provisioned:
+            assert response.status == 503
+            assert not (directory / "research-approvals.db").exists()
+            assert not provider.calls
+            return
+        assert response.status == 201
+        offer = await response.json()
+        assert offer["fixture"] is True and offer["query"] == payload["query"]
+        assert not provider.calls
+        decision = path + "/" + offer["requestId"] + "/decision"
+        assert (await client.post(decision, headers=headers, json={"choice":"once"})).status == 401
+        assert not provider.calls
+        approved = await client.post(decision, headers=headers, auth=auth, json={"choice":"once"})
+        assert approved.status == 200
+        body = await approved.json()
+        assert body["fixture"] is True and body["sources"][0]["url"] == "https://www.example.org/math"
+        assert provider.calls == [(payload["query"], 5)]
+        assert (await client.post(decision, headers=headers, auth=auth, json={"choice":"once"})).status == 404
+        assert provider.calls == [(payload["query"], 5)]

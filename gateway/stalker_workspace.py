@@ -19,9 +19,12 @@ from gateway.stalker_providers import RouteError, usage_summary
 from gateway.stalker_routes import register as register_sessions
 from gateway.stalker_session_remote import SessionRemote
 from gateway.stalker_native_approval_routes import register_native_approvals
+from gateway.stalker_research_routes import ResearchReview, research_routes
+from hermes_cli.stalker_permissions import ApprovalLedger
 
 
-def register_workspace(app, directory, upstream_for, *, sessions=None, activity=None):
+def register_workspace(app, directory, upstream_for, *, sessions=None, activity=None,
+                       fixture_research_provider=None):
     directory = Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = directory.lstat()
@@ -50,4 +53,10 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
     # The edge never creates synthetic approvals or stores an independent grant.
     register_native_approvals(app, engine, lambda req: SessionRemote(upstream_for(req)))
     register_context(app, history, sessions=sessions, recall=recall)
+    # No default registry discovery or account/key lookup. Only trusted local
+    # test construction may inject a deterministic WebSearchProvider.
+    research_ledger = (ApprovalLedger(_private_database(directory, "research-approvals.db"))
+                       if fixture_research_provider is not None else None)
+    app.add_routes(research_routes(ResearchReview(history, research_ledger,
+                   fixture_provider=fixture_research_provider)))
     register_activity(app, history, activity)

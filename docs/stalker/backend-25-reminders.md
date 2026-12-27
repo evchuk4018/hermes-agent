@@ -62,3 +62,29 @@ stopping condition and revocation; reminders here do not perform research or
 claim source verification. External integrations, device push, private HTTPS,
 resource measurements, whole-stack restore and actual reboot belong to #26/27.
 No accounts, live providers or homelab are required or contacted by this slice.
+
+## Follow-up route and UI integration
+
+`gateway.stalker_activity_routes.register(app, history, activity=None)`
+registers same-origin routes on the existing authenticated bridge. The trusted
+history registry requires an owned, ready Agent session for every request.
+An absent explicit Activity binding returns 503. POST accepts only an exact
+user reminder specification: no model-selected script, connector scope, prompt
+execution, shell, URL or arbitrary delivery. The existing Activity layer can
+use `liveSession={ownedAgentSessionId}`; never fall back to fixtures in live
+mode. Its small explicit reminder form reuses the existing Activity view.
+`agentNotices` returns stable feed presentation IDs and a release cursor.
+The real local aiohttp test uses a **test-only** auth/registry middleware and
+executes real native cron; it is not evidence of production bridge binding or
+physical browser/device readiness.
+
+`gateway.stalker_watch_policy.observe` specifies verified canonical
+material-value comparison, silent first baseline, scope/source revocation,
+deduplication and verified stopping conditions using Hermes' existing monitor
+hash primitive. Unit fixtures exercise denied, unrelated, unverified,
+unchanged, changed and completed observations. The actual connector adapter
+must check the permission and verify/normalize material data; only it can
+produce the receipt. Persist outcome and outbox together upon approved
+connector invocation, using existing native scheduling, not another loop.
+No connector invocation, watcher endpoint or claims of live proactive
+research are present in this slice.

@@ -425,6 +425,7 @@ class Activity:
                 "id": key,
                 "title": json.loads(r["spec"])["text"],
                 "status": r["state"],
+                "changed": r["changed"],
                 "events": [dict(e) for e in events],
             }
 

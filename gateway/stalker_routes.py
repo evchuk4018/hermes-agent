@@ -210,7 +210,7 @@ def register(app, history, remote_for, admit, *, summarize=None):
             raise ValueError()
         page, cursor = await asyncio.to_thread(history.chats, owner, req.query.get('q',''),
                                                int(req.query.get('limit','30')), cursor)
-        return web.json_response({'chats':page,'next':cursor})
+        return web.json_response({'chats':[{**thread(row),'updated':row['updated']} for row in page],'next':cursor})
 
     @route('PATCH','/chats/{sid}')
     async def title(req, owner, remote):
@@ -255,6 +255,9 @@ def register(app, history, remote_for, admit, *, summarize=None):
         sid = req.match_info['sid']
         row = await asyncio.to_thread(history.require, owner, sid)
         data = await json_body(req, ['text','requestId'], ['routeId'])
+        seen = await asyncio.to_thread(engine.runs.receipt, owner, sid, data['requestId'], data['text'],data.get('routeId'))
+        if seen:
+            return web.json_response(view(seen),status=202)
         # Browser may specify only an operator-approved catalog ID; tool policy
         # is applied by admission on the server, never via client instructions.
         lock = await admit(req, row, data.get('routeId'))

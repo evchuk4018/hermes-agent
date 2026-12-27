@@ -133,6 +133,9 @@ async def test_incremental_resume_idempotence_two_clients_and_restart(tmp_path):
         assert not (await body(await cli.get('/api/stalker/chats',headers={'Authorization':'Bearer b'})))['chats']
         await body(await cli.patch(f'/api/stalker/chats/{a}',json={'title':'Updated title'}))
         assert [r['id'] for r in (await body(await cli.get('/api/stalker/chats?q=message%201')))['chats']]==[a]
+        await body(await cli.patch(f'/api/stalker/sessions/{a}/read',json={'messageId':7}))
+        await body(await cli.patch(f'/api/stalker/sessions/{a}/read',json={'messageId':2}))
+        assert (await body(await cli.get('/api/stalker/chats?q=Updated')))['chats'][0]['readId']==7
         page=await body(await cli.get('/api/stalker/chats?limit=1'))
         import json
         nextpage=await body(await cli.get('/api/stalker/chats',params={'limit':'1','before':json.dumps(page['next'])}))
@@ -218,3 +221,23 @@ async def test_private_admission_caps_checked_before_provider_post():
             async for _ in remote.stream(sid,'test',LOCK,scope={'session_id':sid,'owner':'owner','mode':'chat','run_id':'0'*32}):
                 pass
         assert calls==[]
+
+
+@pytest.mark.asyncio
+async def test_restart_after_ambiguous_dispatch_never_resends(tmp_path):
+    from gateway.stalker_routes import Engine
+    history=History(tmp_path/'stalker')
+    sid=history.mark_ready('a',history.allocate('a','chat')['id'])['id']
+    engine=Engine(history)
+    row,_=engine.runs.reserve('a',sid,'request','hello','["p","alias","p","physical"]')
+    reopened=Engine(History(tmp_path/'stalker'))
+    class NoServer:
+        def __getattr__(self,name):
+            raise AssertionError('Must not contact provider for unknown delivery or old receipt')
+    snap=await reopened.snapshot(NoServer(),'a',row['id'])
+    assert snap['status']=='uncertain'
+    assert reopened.runs.receipt('a',sid,'request','hello')['id']==row['id']
+    with pytest.raises(Conflict):
+        reopened.runs.receipt('a',sid,'request','hello','different-alias')
+    with pytest.raises(Conflict):
+        reopened.runs.reserve('a',sid,'different','hello','["p","alias","p","physical"]')

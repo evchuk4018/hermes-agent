@@ -133,7 +133,7 @@ class SessionRemote:
                 caps = await self._json('GET','/v1/capabilities')
             except RemoteError as e:
                 raise NotDispatched(503) from e
-            if caps.get('features',{}).get('stalker_private_admission') is not True:
+            if not isinstance(caps.get('features'),dict) or caps['features'].get('stalker_private_admission') is not True:
                 raise NotDispatched(503)
             private_headers = {'X-Stalker-Bridge-Token': token,
                                'X-Stalker-Scope': json.dumps(scope,separators=(',',':'))}

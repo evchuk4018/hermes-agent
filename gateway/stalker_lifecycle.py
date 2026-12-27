@@ -33,6 +33,23 @@ class Runs:
                   WHERE status IN ('accepted','running','stopping','uncertain');
             """)
 
+    def receipt(self, owner, sid, request, text, requested_route=None):
+        """Lookup is local. A lost response need not trigger upstream admission,
+        polling billing/availability, or a second model request. A changed
+        default is not a new intent for an existing immutable request ID.
+        """
+        if not isinstance(request,str) or not isinstance(text,str):
+            raise ValueError('Invalid request')
+        with self.history.db() as db:
+            row = db.execute("""SELECT r.*,t.prompt FROM stalker_runs r JOIN stalker_text t
+              ON r.thread=t.thread AND r.id=t.turn WHERE r.owner=? AND r.request=?""", (owner,request)).fetchone()
+        if row:
+            if row['thread']!=sid or row['prompt']!=text:
+                raise Conflict('Request ID conflict')
+            if requested_route is not None and json.loads(row['route_id'])[1]!=requested_route:
+                raise Conflict('Request ID belonged to a different route')
+        return dict(row) if row else None
+
     def reserve(self, owner, sid, request, text, route_id, baseline=0):
         if not isinstance(text, str) or not text.strip() or len(text) > 32000:
             raise ValueError('Invalid message')

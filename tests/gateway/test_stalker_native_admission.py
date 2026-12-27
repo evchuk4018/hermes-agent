@@ -205,3 +205,38 @@ async def test_exact_native_todo_run_with_real_http_approval(tmp_path, monkeypat
             assert all("private Stalker tool policy" in row["content"] for row in results[1:])
     finally:
         db.close()
+
+
+@pytest.mark.asyncio
+async def test_unsafe_native_approval_store_denies_before_generation(tmp_path, monkeypatch):
+    import os
+    if os.name != "posix":
+        pytest.skip("POSIX mode guard")
+    home = tmp_path / "hermes"
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    private = home / "stalker"
+    private.mkdir(parents=True, mode=0o700)
+    unsafe = private / "native-approvals.db"
+    unsafe.write_bytes(b"fixture")
+    unsafe.chmod(0o644)
+    db = SessionDB(tmp_path / "native.db")
+    db.create_session(S.session_id, "hermes_browser")
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={
+        "key": API, "host": "127.0.0.1", "stalker_private_profile": "default",
+        "stalker_native_todo_enabled": True,
+    }))
+    adapter._stalker_bridge_token = TOKEN
+    adapter._session_db = db
+
+    async def denied_generation(**kwargs):
+        pytest.fail("insecure approval database reached native generation")
+
+    adapter._run_agent = denied_generation
+    try:
+        async with TestClient(TestServer(_create_session_app(adapter))) as client:
+            response = await client.post("/api/sessions/" + S.session_id + "/chat/stream",
+                                         json={"message":"fixture"}, headers=headers())
+            assert response.status == 403
+            assert unsafe.read_bytes() == b"fixture"
+    finally:
+        db.close()

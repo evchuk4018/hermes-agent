@@ -30,8 +30,8 @@ class Fault(Exception):
 class Config:
     origin: str
     upstream: str
-    provider: str
-    model: str
+    provider: str | None
+    model: str | None
     password: str = field(repr=False)
     key: str = field(repr=False)
     timeout: float = 90
@@ -53,7 +53,8 @@ class Config:
             raise ValueError("Timeout must be between 1 and 300 seconds")
         if any(not re.fullmatch(r'[!-~]{16,512}', v or '') for v in (self.password, self.key)) or self.password == self.key:
             raise ValueError("Use two distinct, strong secrets")
-        if any(not re.fullmatch(r'[A-Za-z0-9._/-]{1,160}', v or '') for v in (self.provider, self.model)):
+        if (self.provider is None) != (self.model is None) or (self.provider is not None and any(
+                not re.fullmatch(r'[A-Za-z0-9._/-]{1,160}', v or '') for v in (self.provider, self.model))):
             raise ValueError("Provide a server-configured model and provider")
 
 
@@ -63,7 +64,7 @@ class Hermes:
 
     async def call(self, method, path, body=None):
         # The entry points below construct paths; no browser path/URL is forwarded.
-        if not re.fullmatch(r'/(?:health|v1/(?:capabilities|models|toolsets)|api/sessions(?:/stalker_[a-f0-9]{32}/chat)?)', path):
+        if not re.fullmatch(r'/(?:health|v1/(?:capabilities|models|toolsets)|api/model/options|api/sessions(?:/stalker_[a-f0-9]{32}/chat)?)', path):
             raise ValueError("Unsupported private route")
         try:
             async with self.http.request(method, self.config.upstream + path, json=body,
@@ -113,7 +114,15 @@ class Hermes:
 HERMES = web.AppKey("hermes", Hermes)
 
 
-def create_app(config: Config, dist: Path):
+def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, sessions=None,
+               activity=None, development_probe=False):
+    if development_probe:
+        if state_dir is not None or sessions is not None or activity is not None or not config.provider or not config.model:
+            raise ValueError("The diagnostic endpoint cannot be combined with a workspace")
+        if urlsplit(config.origin).hostname not in ('127.0.0.1', '::1'):
+            raise ValueError("The diagnostic endpoint is loopback only")
+    elif state_dir is None:
+        raise ValueError("Supply a private Stalker state directory")
     dist = dist.resolve()
     index = dist / 'index.html'
     if not index.is_file() or '<meta name="stalker-mode" content="live"' not in index.read_text():
@@ -227,7 +236,11 @@ def create_app(config: Config, dist: Path):
             raise web.HTTPNotFound()
         return web.FileResponse(path)
     app.router.add_get('/api/stalker/status', status)
-    app.router.add_post('/api/stalker/messages', message)
+    if development_probe:
+        app.router.add_post('/api/stalker/messages', message)
+    else:
+        from gateway.stalker_workspace import register_workspace
+        register_workspace(app, state_dir, lambda req: req.app[HERMES], sessions=sessions, activity=activity)
     app.router.add_get('/{name:.*}', shell)
     return app
 
@@ -237,13 +250,35 @@ def main():
     parser.add_argument('--port', type=int, default=4174)
     parser.add_argument('--origin', default='http://127.0.0.1:4174')
     parser.add_argument('--upstream', default='http://127.0.0.1:8642')
-    parser.add_argument('--provider', required=True)
-    parser.add_argument('--model', required=True)
+    parser.add_argument('--state-dir', type=Path, required=True,
+                        help='Private Stalker state directory for this Hermes installation')
+    parser.add_argument('--profile-dir', type=Path, required=True,
+                        help='Explicit trusted local Hermes profile or its operator-provisioned route mirror')
+    parser.add_argument('--shared-profile-services', action='store_true',
+                        help='Explicitly bind recall and Activity to this same gateway profile and running ticker')
     parser.add_argument('--dist', type=Path, default=Path('web/stalker-pwa/dist-live'))
     args = parser.parse_args()
-    config = Config(args.origin, args.upstream, args.provider, args.model, os.getenv('STALKER_OWNER_PASSWORD', ''),
+    profile = args.profile_dir.resolve(strict=True)
+    if not profile.is_dir() or not (profile / 'config.yaml').is_file():
+        parser.error('--profile-dir must identify a provisioned Hermes config')
+    os.environ['HERMES_HOME'] = str(profile)
+    config = Config(args.origin, args.upstream, None, None, os.getenv('STALKER_OWNER_PASSWORD', ''),
                     os.getenv('API_SERVER_KEY', ''))
-    web.run_app(create_app(config, args.dist), host='127.0.0.1', port=args.port, access_log=None)
+    activity = sessions = None
+    if args.shared_profile_services:
+        from hermes_constants import get_hermes_home
+        from hermes_state import SessionDB
+        from gateway.stalker_activity import Activity
+        if get_hermes_home().resolve() != profile or not (profile / 'state.db').is_file():
+            parser.error('Shared services must explicitly match the provisioned Hermes profile and session store')
+        sessions = SessionDB(profile / 'state.db', read_only=True)
+        activity = Activity()
+    try:
+        app = create_app(config, args.dist, state_dir=args.state_dir, sessions=sessions, activity=activity)
+        web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
+    finally:
+        if sessions is not None:
+            sessions.close()
 
 
 if __name__ == '__main__':

@@ -88,7 +88,7 @@ async def main(home, args):
     edge_port = free_port()
     origin = f'http://127.0.0.1:{edge_port}'
     config = Config(origin,f'http://127.0.0.1:{port}','custom','stalker-check',password,key)
-    edge = web.AppRunner(create_app(config, ROOT/'web/stalker-pwa/dist-live'),access_log=None)
+    edge = web.AppRunner(create_app(config, ROOT/'web/stalker-pwa/dist-live',development_probe=True),access_log=None)
     await edge.setup()
     await web.TCPSite(edge,'127.0.0.1',edge_port).start()
     try:

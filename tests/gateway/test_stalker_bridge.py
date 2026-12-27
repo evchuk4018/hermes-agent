@@ -53,7 +53,7 @@ async def edge(tmp, failure=None):
         origin='http://127.0.0.1:4174'
         config=Config(origin,upstream,'local','deterministic',password,key,timeout=1 if failure=='slow' else 60)
         auth=aiohttp.BasicAuth('owner',password)
-        async with TestClient(TestServer(create_app(config,tmp))) as browser:
+        async with TestClient(TestServer(create_app(config,tmp,development_probe=True))) as browser:
             headers={'Host':'127.0.0.1:4174','Origin':origin}
             yield browser, headers, auth, seen, config
 
@@ -122,4 +122,4 @@ def test_no_untrusted_upstream_or_weak_setup(tmp_path):
             replace(c,**args)
     (tmp_path/'index.html').write_text('<title>Demo</title>')
     with pytest.raises(ValueError,match='live'):
-        create_app(c,tmp_path)
+        create_app(c,tmp_path,development_probe=True)

@@ -1485,6 +1485,12 @@ class APIServerAdapter(BasePlatformAdapter):
             raw_port = os.getenv("API_SERVER_PORT", str(DEFAULT_PORT))
         self._port: int = _coerce_port(raw_port, DEFAULT_PORT)
         self._api_key: str = extra.get("key", _get_scoped_secret("API_SERVER_KEY", ""))
+        # Explicit isolated-listener opt-in; separate secret stays server-side.
+        self._stalker_private_profile = extra.get("stalker_private_profile")
+        self._stalker_bridge_token = (
+            _get_scoped_secret("STALKER_PRIVATE_BRIDGE_TOKEN", "")
+            if self._stalker_private_profile else ""
+        )
         self._cors_origins: tuple[str, ...] = self._parse_cors_origins(
             extra.get("cors_origins", os.getenv("API_SERVER_CORS_ORIGINS", "")),
         )
@@ -3344,6 +3350,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 "model_options": True,
                 "session_chat": True,
                 "session_chat_streaming": True,
+                "stalker_private_admission": self._stalker_admission_available(),
                 "session_fork": True,
                 "session_model_lock": True,
                 "admin_config_rw": False,
@@ -4662,6 +4669,14 @@ class APIServerAdapter(BasePlatformAdapter):
             headers=headers,
         )
 
+    def _stalker_admission_available(self):
+        from gateway.stalker_native_admission import configured
+        return bool(
+            self._stalker_private_profile
+            and self._stalker_private_profile == (_api_request_profile.get() or "default")
+            and configured(self._stalker_bridge_token, self._expected_api_key(), self._host)
+        )
+
     @_admit_api_agent_request
     async def _handle_session_chat_stream(self, request: "web.Request") -> "web.StreamResponse":
         """POST /api/sessions/{session_id}/chat/stream — SSE wrapper over _run_agent."""
@@ -4669,9 +4684,26 @@ class APIServerAdapter(BasePlatformAdapter):
         if key_err is not None:
             return key_err
         session_id = request.match_info["session_id"]
+        from gateway.stalker_native_admission import AdmissionDenied, NativeAdmission, parse_scope
+        private_scope = None
+        native_run_id = None
+        if self._stalker_private_profile or any(
+            h in request.headers for h in ("X-Stalker-Scope", "X-Stalker-Bridge-Token")
+        ):
+            # Don't even look up or mutate a session unless both service
+            # credentials and the private identity assertion are validated.
+            try:
+                if not self._stalker_admission_available() or self._check_auth(request) is not None:
+                    raise AdmissionDenied()
+                private_scope = parse_scope(request.headers, self._stalker_bridge_token, session_id)
+                native_run_id = f"run_{uuid.uuid4().hex}"
+            except AdmissionDenied:
+                return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         session, err = await self._get_existing_session_or_404(session_id)
         if err:
             return err
+        if private_scope is not None and session.get("source") != "hermes_browser":
+            return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         body, err = await self._read_json_body(request)
         if err:
             return err
@@ -4690,6 +4722,14 @@ class APIServerAdapter(BasePlatformAdapter):
         lock_error = self._runtime_lock_error(runtime_request)
         if lock_error is not None:
             return lock_error
+        if private_scope is not None:
+            from hermes_constants import get_hermes_home
+            try:
+                NativeAdmission(get_hermes_home() / "stalker" / "native-admission.db").reserve(
+                    private_scope, native_run_id
+                )
+            except (AdmissionDenied, OSError, sqlite3.Error):
+                return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         if not self._persist_session_runtime_lock(session_id, runtime_request):
             return web.json_response(
                 _openai_error(
@@ -4734,7 +4774,7 @@ class APIServerAdapter(BasePlatformAdapter):
         loop = asyncio.get_running_loop()
         queue: "asyncio.Queue[Optional[tuple[str, Dict[str, Any]]]]" = asyncio.Queue()
         message_id = f"msg_{uuid.uuid4().hex}"
-        run_id = f"run_{uuid.uuid4().hex}"
+        run_id = native_run_id or f"run_{uuid.uuid4().hex}"
         self._set_run_status(
             run_id,
             "queued",

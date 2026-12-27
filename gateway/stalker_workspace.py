@@ -55,7 +55,7 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
     register_context(app, history, sessions=sessions, recall=recall)
     # No default registry discovery or account/key lookup. Only trusted local
     # test construction may inject a deterministic WebSearchProvider.
-    research_ledger = (ApprovalLedger(_private_database(directory, "research-approvals.db"))
+    research_ledger = (ApprovalLedger(private_sqlite_path(directory / "research-approvals.db"))
                        if fixture_research_provider is not None else None)
     app.add_routes(research_routes(ResearchReview(history, research_ledger,
                    fixture_provider=fixture_research_provider)))

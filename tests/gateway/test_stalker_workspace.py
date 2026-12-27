@@ -56,7 +56,7 @@ async def test_one_owner_boundary_shared_across_workspace_routes(tmp_path):
         index=await http.get('/api/stalker/chats',headers=headers,auth=auth)
         assert await index.json()=={'chats':[],'next':None}
     assert (directory/'history.db').stat().st_mode & 0o077 == 0
-    assert (directory/'approvals.db').stat().st_mode & 0o077 == 0
+    assert not (directory/'approvals.db').exists()  # no independent edge decision ledger
 
 
 def test_explicit_scope_and_private_state_required(tmp_path):

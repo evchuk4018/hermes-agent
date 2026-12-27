@@ -11,13 +11,12 @@ from aiohttp import web
 
 from gateway.stalker_activity_routes import register as register_activity
 from gateway.stalker_extensions import register_context
-from gateway.stalker_history import History, Missing
+from gateway.stalker_history import History
 from gateway.stalker_provider_routes import ProviderRoutes
 from gateway.stalker_providers import RouteError, usage_summary
 from gateway.stalker_routes import register as register_sessions
 from gateway.stalker_session_remote import SessionRemote
-from gateway.stalker_tool_guard import Refused, ToolGuard, register_tool_approval_routes
-from hermes_cli.stalker_permissions import ApprovalLedger
+from gateway.stalker_native_approval_routes import register_native_approvals
 
 
 def _private_database(directory: Path, filename: str):
@@ -46,7 +45,6 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
             (info.st_uid != os.getuid() or info.st_mode & 0o077)):
         raise ValueError("Use an owner-only Stalker state directory (0700)")
     history = History(_private_database(directory, 'history.db'))
-    ledger = ApprovalLedger(_private_database(directory, 'approvals.db'))
     provider = ProviderRoutes(upstream_for)
     provider.register(app)
 
@@ -61,14 +59,8 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
 
     engine = register_sessions(app, history, lambda req: SessionRemote(upstream_for(req)),
                                admit, summarize=usage_summary)
-    guard = ToolGuard(engine, ledger)
-    def cancel_pending(owner, run_id):
-        try:
-            scope = guard.scope(owner, run_id)
-        except (Missing, Refused):
-            return  # No eligible running scope; no approval can be consumed.
-        guard.cancel(scope)
-    engine.on_stop = cancel_pending
-    register_tool_approval_routes(app, guard)
+    # A native model proposes/executes only inside the authenticated gateway.
+    # The edge never creates synthetic approvals or stores an independent grant.
+    register_native_approvals(app, engine, lambda req: SessionRemote(upstream_for(req)))
     register_context(app, history, sessions=sessions)
     register_activity(app, history, activity)

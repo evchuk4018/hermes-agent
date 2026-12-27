@@ -51,6 +51,15 @@ def citations(result):
     return sources
 
 
+def validate_public_query(value):
+    """Validate the exact text before it enters an approval proposal."""
+    if (not isinstance(value, str) or not 1 <= len(value) <= 256
+            or not value.strip() or any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+            or redact_sensitive_text(value, force=True, redact_url_credentials=True) != value):
+        raise ValueError("Confirm a short, non-sensitive public query")
+    return value
+
+
 class PublicSearch:
     """Adapter around one explicitly selected Hermes WebSearchProvider.
 
@@ -68,10 +77,8 @@ class PublicSearch:
         self.history.require(owner, session)
         # approved_query comes from a server-owned decision for the exact
         # string; do not treat a model-supplied bool as authorization.
-        if (not isinstance(public_query, str) or not 1 <= len(public_query.strip()) <= 256 or
-                approved_query != public_query or
-                any(ord(ch) < 32 or ord(ch) == 127 for ch in public_query) or
-                redact_sensitive_text(public_query, force=True, redact_url_credentials=True) != public_query):
+        validate_public_query(public_query)
+        if approved_query != public_query:
             raise ValueError("Confirm a short, non-sensitive public query")
         if self.provider is None:
             raise SearchUnavailable("Search unavailable")

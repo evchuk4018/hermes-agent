@@ -176,7 +176,7 @@ def usage_summary(runtime, usage, *, cost=None):
     """
     runtime = runtime if isinstance(runtime, dict) else {}
     usage = usage if isinstance(usage, dict) else {}
-    cost = cost if isinstance(cost, dict) else {}
+    cost = cost if isinstance(cost, dict) else usage
     provider = runtime.get("provider")
     model = runtime.get("model")
     provider = provider if _id(provider, _PROVIDER) else None

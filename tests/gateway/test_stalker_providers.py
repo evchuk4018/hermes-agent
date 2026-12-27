@@ -240,3 +240,10 @@ async def test_provider_settings_api_requires_owner_and_never_accepts_raw_transp
         assert (await routes.admit({"owner": "owner"}, {"owner":"owner","mode":"coding"}, "local"))["model"] == "local"
         with pytest.raises(web.HTTPNotFound):
             await routes.admit({"owner":"owner"}, {"owner":"foreign","mode":"coding"}, "remote")
+
+
+def test_native_usage_estimate_is_not_actual_charge():
+    runtime = {"provider": "openai-api", "model": "m"}
+    usage = {"total_tokens": 9, "cost_status": "estimated", "estimated_cost_usd": 0.003}
+    assert usage_summary(runtime, usage)["cost_usd"] == "0.003"
+    assert usage_summary(runtime, usage)["cost_status"] == "estimated"

@@ -7254,6 +7254,15 @@ class APIServerAdapter(BasePlatformAdapter):
                         "output_tokens": getattr(agent, "session_completion_tokens", 0) or 0,
                         "total_tokens": getattr(agent, "session_total_tokens", 0) or 0,
                     }
+                    # These counters belong to this agent invocation, not the
+                    # persisted session. Only one measured API call with a
+                    # known estimate is provably complete here: Hermes stores
+                    # the LAST cost status, so a multi-call sum could omit
+                    # unpriced calls. Never report that partial sum as a charge.
+                    if (getattr(agent, "session_api_calls", 0) == 1
+                            and getattr(agent, "session_cost_status", None) == "estimated"):
+                        usage["cost_status"] = "estimated"
+                        usage["estimated_cost_usd"] = agent.session_estimated_cost_usd
                     # Include the effective session ID in the result so callers
                     # (e.g. X-Hermes-Session-Id header) can track compression-
                     # triggered session rotations. (#16938)

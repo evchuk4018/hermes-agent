@@ -78,16 +78,37 @@ async def main(home, args):
     async def completion(request):
         body = await request.json()
         assert body.get('model') == 'stalker-check'
-        assert not body.get('tools'), 'The synthetic profile must have no model tools'
+        decision = args.decision
+        if decision:
+            assert [t['function']['name'] for t in body.get('tools', [])] == ['todo']
+        else:
+            assert not body.get('tools'), 'The synthetic profile must have no model tools'
         assert any(m.get('role') == 'user' and question in str(m.get('content')) for m in body['messages'])
         calls.append(body['model'])
         message = {'role': 'assistant', 'content': answer}
         envelope = {'id': 'local-test', 'model': 'stalker-check', 'created': 1}
+        reason = 'stop'
+        if decision:
+            results = [m for m in body['messages'] if m.get('role') == 'tool']
+            if not results:
+                assert len(calls) == 1
+                message = {'role':'assistant','tool_calls':[{'id':'local-approval-'+nonce,'type':'function',
+                           'function':{'name':'todo','arguments':'{}'}}]}
+                reason = 'tool_calls'
+            else:
+                assert len(calls) == 2 and results[-1]['tool_call_id'] == 'local-approval-'+nonce
+                value = results[-1]['content']
+                if decision == 'once':
+                    assert json.loads(value)['summary']['total'] == 0
+                else:
+                    assert 'private Stalker tool policy' in value and 'summary' not in value
         if body.get('stream'):
+            if 'tool_calls' in message:
+                message = {**message,'tool_calls':[{**message['tool_calls'][0], 'index':0}]}
             chunks = [{**envelope, 'object':'chat.completion.chunk','choices':[{'index':0,'delta':message,'finish_reason':None}]},
-                      {**envelope, 'object':'chat.completion.chunk','choices':[{'index':0,'delta':{},'finish_reason':'stop'}]}]
+                      {**envelope, 'object':'chat.completion.chunk','choices':[{'index':0,'delta':{},'finish_reason':reason}]}]
             return web.Response(content_type='text/event-stream', text=''.join('data: '+json.dumps(c)+'\n\n' for c in chunks)+'data: [DONE]\n\n')
-        return web.json_response({**envelope, 'object':'chat.completion', 'choices':[{'index':0,'message':message,'finish_reason':'stop'}],
+        return web.json_response({**envelope, 'object':'chat.completion', 'choices':[{'index':0,'message':message,'finish_reason':reason}],
                                   'usage':{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15}})
     fixture = web.Application()
     fixture.router.add_post('/v1/chat/completions', completion)
@@ -100,7 +121,7 @@ async def main(home, args):
     if args.workspace:
         os.environ["STALKER_PRIVATE_BRIDGE_TOKEN"] = token
     port = free_port()
-    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases,'stalker_private_profile':'default' if args.workspace else None}))
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases,'stalker_private_profile':'default' if args.workspace else None, 'stalker_native_todo_enabled':bool(args.decision)}))
     assert await adapter.connect()
     edge_port = free_port()
     origin = f'http://127.0.0.1:{edge_port}'
@@ -152,13 +173,21 @@ async def main(home, args):
             await page.goto(origin)
             await page.get_by_role('textbox',name='Message',exact=True).fill(question)
             await page.get_by_role('button',name='Send message',exact=True).click()
+            if args.decision:
+                control=page.get_by_role('button',name='Approve once' if args.decision=='once' else 'Reject',exact=True)
+                await control.wait_for(timeout=40000)
+                assert len(calls)==1 and not await page.get_by_text(answer,exact=True).count()
+                await control.click()
             await page.get_by_text(answer,exact=True).wait_for(timeout=65000)
-            assert len(calls) == 1
+            assert len(calls) == (2 if args.decision else 1)
             assert not await page.get_by_text('Fixture details').count()
             assert not await page.get_by_text('Connected', exact=True).count()
             if args.capture:
                 await page.screenshot(path=args.capture)
-            print('PASS: 390x844 existing composer → authenticated Stalker → native Hermes session + AIAgent → one local provider call → verified reply')
+            if args.decision:
+                print('PASS: 390x844 live PWA → scoped native todo → '+args.decision+' → verified real tool result → final reply. Two local provider calls.')
+            else:
+                print('PASS: 390x844 existing composer → authenticated Stalker → native Hermes session + AIAgent → one local provider call → verified reply')
             await browser.close()
     finally:
         await edge.cleanup()
@@ -172,7 +201,10 @@ if __name__=='__main__':
     parser.add_argument('--chromium')
     parser.add_argument('--http-only',action='store_true')
     parser.add_argument('--workspace',action='store_true',help='Test the fully composed authenticated workspace, rather than the original development probe')
+    parser.add_argument('--decision',choices=['once','deny'],help='Exercise local-only real native todo with a browser approval decision')
     args=parser.parse_args()
+    if args.decision and (not args.workspace or args.http_only):
+        parser.error('Approval requires --workspace and a browser')
     if not args.workspace and not args.http_only:
         parser.error('The reviewed workspace UI requires --workspace. Use --http-only for the first-turn probe.')
     with tempfile.TemporaryDirectory() as temp:

@@ -56,8 +56,9 @@ demo service worker. Static/demo builds retain their own worker and fixtures;
 the edge refuses to serve them. Live mode never caches responses, loads fixture
 transcripts, or falls back to a simulated reply. The only shared browser
 storage is appearance/haptics. The workspace persists owned Agent/Chat threads and run receipts in the bridge's
-private state directory. Remote tool execution stays off; a local approval
-ledger is not proof of upstream pre-dispatch authorization.
+private state directory. Ordinary runs have no model tools. An isolated fixture can
+opt in to an exact read-only native todo proposal, with one-time approval or
+rejection enforced at the Hermes executor. No general tool dispatch is exposed.
 
 **Reproduce without credentials, accounts or model charges:** in a repository
 Python venv with the standard Hermes dependencies, aiohttp and Playwright,
@@ -67,6 +68,11 @@ and the repository's Node 24 environment:
 npm ci --workspace web --ignore-scripts
 npm run build:stalker --workspace web -- --live
 python web/stalker-pwa/bridge_check.py --workspace --chromium /path/to/chromium --capture /tmp/stalker-live.png
+# Agent, two Chats, partial stream, disconnect/reconnect, stop, restart and stored draft:
+python web/stalker-pwa/session_check.py --chromium /path/to/chromium
+# Separate temporary profiles. The actual local model loop must pause for this card:
+python web/stalker-pwa/bridge_check.py --workspace --chromium /path/to/chromium --decision once
+python web/stalker-pwa/bridge_check.py --workspace --chromium /path/to/chromium --decision deny
 # Without Chromium: same Hermes and deterministic local model, but no UI check.
 python web/stalker-pwa/bridge_check.py --workspace --http-only
 scripts/run_tests.sh tests/gateway/test_stalker_bridge.py
@@ -76,8 +82,10 @@ npm test --workspace web -- src/stalker
 The check creates an isolated temporary Hermes home; strips inherited account
 credentials; disables model tools, auxiliary title generation, and runtime
 installs; starts the real Hermes HTTP adapter, native session store, AIAgent,
-and an OpenAI-compatible *local deterministic test provider*. It asserts one
-model call and matches a unique per-run receipt in the reply. It is not a test
+and an OpenAI-compatible *local deterministic test provider*. By default it asserts one
+model call and matches a unique per-run receipt in the reply. The two approval
+variants wait for a browser decision and require a second model call to receive
+the actual scoped todo result or the explicit policy denial, respectively. It is not a test
 of a commercial/model account or a physical phone.
 
 **Manual development:** Use a dedicated loopback Hermes `api_server` with a

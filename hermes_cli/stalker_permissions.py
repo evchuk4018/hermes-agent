@@ -19,7 +19,7 @@ import time
 # file/Python, raw connector, delegate, or arbitrary MCP forwarding.
 _TOOLS = {
     "chat": frozenset({"web_search", "todo"}),
-    "agent": frozenset({"web_search", "browser_navigate", "cronjob", "todo"}),
+    "agent": frozenset({"web_search", "browser_navigate", "cronjob", "todo", "stalker_connector_read"}),
 }
 
 

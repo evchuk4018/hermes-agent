@@ -63,3 +63,40 @@ Do not publish a Connected badge from a registry entry or OAuth token
 presence alone; verified operation and session-specific authorization are
 separate. #26 remains open until the individual real integrations and
 revocation tests are verified; this audit does not claim them.
+
+## Implemented local connector gate (fixture-only)
+
+`gateway.stalker_connectors.ConnectorGate` uses a private, actual Hermes
+`ToolRegistry` plus the existing Stalker `ApprovalLedger`, live `Runs` and
+`History` scope resolver. The tightly bounded Agent-only action name
+`stalker_connector_read` is an upper bound, not a granted permission and not a
+new model tool. Stalker never looks up commands in the global registry. Exactly
+three audited fixture tool identifiers are allowed; their only argument is an
+opaque pre-approved synthetic record ID. No arbitrary MCP tool, wildcard, raw
+query, URL, hidden arguments, credential, or model-provided grant. A provider
+setup explicitly creates the owner-bound immutable positive list. Grant
+replacement/revocation invalidates pending actions and reconnecting does not
+restore old approvals. Tool registration replacement and cancelled runs deny.
+Each exact action freezes the selected tool, selector, connector identity and
+grant generation; the existing private ledger persists one-shot claim and
+confirmed outcome without content. Denied, malformed, mismatched, suspicious,
+oversized, or secret-bearing results are dropped; allowed text is bounded and
+labeled untrusted; no result invokes a command.
+
+`register_connector_reviews` exposes only authenticated review/decision,
+grant-list and revoke endpoints to a local fixture harness. There is no HTTP
+configure, prepare, invoke, external send, write or generic command endpoint.
+The production bridge MUST NOT register this fixture harness or enable its
+model tools yet: setup and execution have not been bound to a verified real
+provider ACL or remote executor. In-process locking is for the short synthetic
+handlers; a real transport requires server-side one-shot approval correlation,
+enforced deadlines/cancellation, per-account isolation, actual provider revoke
+and reliable reconciliation. A grant list is not live connection status.
+
+Tests use actual temporary Hermes SessionDB, real Stalker History, Runs and
+ApprovalLedger, private native ToolRegistry registrations for three synthetic
+providers, and loopback aiohttp owner-review requests. They cover exact
+one-shot reads, owner/mode/record denial, expiry, deny, revoke/reconnect,
+foreign approvals, replay, registry replacement, cancellation, untrusted
+result handling and ledger outcomes. Browser and coding requests remain
+denied; no external OAuth, MCP transport, account or sandbox was accessed.

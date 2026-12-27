@@ -1,3 +1,4 @@
+import {useConnection} from './connection'
 import type { StalkerModelOption } from './types'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
@@ -48,6 +49,7 @@ const Context = createContext<{
 export const useProviderRoutes = () => useContext(Context)
 
 export function ProviderRoutesRoot({children}: {children: ReactNode}) {
+  const connection=useConnection()
   const [catalog, setCatalog] = useState<RouteCatalog | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -61,7 +63,7 @@ export function ProviderRoutesRoot({children}: {children: ReactNode}) {
     catch { await refresh(); setError('Model choice was not confirmed.') }
     finally { setSaving(false) }
   }
-  useEffect(() => { void refresh() }, [])
+  useEffect(() => { void refresh() }, [connection?.recovery])
   return <Context.Provider value={{catalog, error, saving, save, refresh}}>{children}</Context.Provider>
 }
 

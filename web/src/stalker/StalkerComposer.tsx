@@ -47,6 +47,7 @@ export function StalkerComposer({
   attachments = [],
   onAttach,
   textOnly = false,
+  sendDisabled = false,
   onRemoveAttachment,
   models = [],
   selectedModelId,
@@ -77,7 +78,7 @@ export function StalkerComposer({
   const listening = voiceState === "listening";
   const hasText = value.trim().length > 0;
   const canSend =
-    !busy && !listening && !voice.state && (hasText || attachments.length > 0);
+    !sendDisabled && !busy && !listening && !voice.state && (hasText || attachments.length > 0);
   const expanded =
     !!voice.state ||
     focused ||
@@ -199,7 +200,7 @@ export function StalkerComposer({
       onClick={() => fileInputRef.current?.click()}
       onPointerDown={keepTextareaFocus}
       onMouseDown={keepTextareaFocus}
-      disabled={busy || listening}
+      disabled={sendDisabled || busy || listening}
     >
       <Plus size={22} strokeWidth={2} aria-hidden="true" />
     </button>
@@ -427,7 +428,7 @@ export function StalkerComposer({
                         : (
                             <>
                               {micButton}
-                              {canSend && sendButton}
+                              {(canSend || (sendDisabled && (hasText || attachments.length > 0))) && sendButton}
                             </>
                           )}
                   </div>

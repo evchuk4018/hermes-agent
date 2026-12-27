@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react'
+import {ConnectionNotice,useConnection} from './connection'
 import {ActivityLayer} from './StalkerActivity'
 import {StalkerBottomNav} from './StalkerBottomNav'
 import {StalkerChatDrawer} from './StalkerChatDrawer'
@@ -14,6 +15,7 @@ function RoutedSessionPanel(props: ComponentProps<typeof StalkerSessionPanel>) {
 
 interface Props {activeTab:StalkerTab;onTab:(tab:StalkerTab)=>void;onFocus:(tab:StalkerTab,focus:boolean)=>void;onSettings:()=>void;suppressed:boolean}
 export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppressed}:Props){
+  const connection=useConnection()
   const [agent,setAgent]=useState<Thread>(),[rows,setRows]=useState<Thread[]>([]),[query,setQuery]=useState('')
   const [chat,setChat]=useState<Thread>(),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
   const selected=useRef(readLocal('selection')),createInFlight=useRef(false)
@@ -58,6 +60,7 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
   },[query,refresh,select])
   useEffect(()=>{window.addEventListener('focus',reload);window.addEventListener('online',reload)
     return()=>{window.removeEventListener('focus',reload);window.removeEventListener('online',reload)}},[reload])
+  useEffect(()=>{if(connection?.recovery)reload()},[connection?.recovery,reload])
   const shown=activeTab==='agent'?agent:chat
   return <ActivityLayer key={agent?.id??'unbound'} active={activeTab==='agent'} liveSession={agent?.id??''}><StalkerChatDrawer enabled activeTab={activeTab} onSelectTab={onTab} onSettings={onSettings}
     threads={rows.map(r=>({id:r.id,title:r.title,preview:'',searchable:'',pinned:false}))}
@@ -69,9 +72,11 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
     <div className="stalker-preview-panels">
       {shown?<RoutedSessionPanel key={shown.id} thread={shown} onActivity={reload} onFocus={focused=>onFocus(activeTab,focused)}/>:
         <section className="stalker-panel" role="tabpanel" aria-label={activeTab} data-active>
-          {activeTab==='chat'&&!error&&<button className="stalker-text-button" onClick={newChat}>New chat</button>}
+          <div className="stalker-panel-scroll-region"/>
+          <ConnectionNotice/>
+          {connection?.state!=='disconnected'&&activeTab==='chat'&&!error&&<button className="stalker-text-button" onClick={newChat}>New chat</button>}
         </section>}
-      {error&&<div className="stalker-error" role="alert">{error} <button className="stalker-text-button" onClick={reload}>Reconnect</button></div>}
+      {error&&connection?.state!=='disconnected'&&<div className="stalker-error" role="alert">{error} <button className="stalker-text-button" onClick={reload}>Reconnect</button></div>}
     </div>
     <StalkerBottomNav activeTab={activeTab} onSelect={onTab} suppressed={suppressed}/>
   </StalkerChatDrawer></ActivityLayer>

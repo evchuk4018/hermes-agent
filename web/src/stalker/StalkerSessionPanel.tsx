@@ -2,6 +2,7 @@ import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {StalkerLiveFiles,useSessionFiles} from './StalkerLiveFiles'
 import {LiveRunApprovals} from './LiveRunApprovals'
 import {agentNotices} from './live-activity'
+import {ConnectionNotice,useConnection} from './connection'
 import {StalkerComposer} from './StalkerComposer'
 import {confirmedDefaultRoute} from './provider-settings'
 import {StalkerMessageFeed} from './StalkerMessageFeed'
@@ -10,6 +11,7 @@ import type {StalkerMessage,StalkerModelOption} from './types'
 
 interface Props {thread:Thread; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void; onRouteAccepted?:()=>void}
 export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,models,onModelSelect,onRouteAccepted}:Props){
+  const connection=useConnection()
   const {id:sid,mode}=thread
   const store=useSessionFiles(sid)
   const [notices,setNotices]=useState<StalkerMessage[]>([])
@@ -64,6 +66,7 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     window.addEventListener('online',reload);window.addEventListener('focus',reload);document.addEventListener('visibilitychange',reload)
     return()=>{alive.current=false;abort.abort();clearInterval(timer);window.removeEventListener('online',reload);window.removeEventListener('focus',reload);document.removeEventListener('visibilitychange',reload)}
   },[refresh,generation])
+  useEffect(()=>{if(connection?.recovery)setGeneration(n=>n+1)},[connection?.recovery])
   const watch=!!run&&activeRun(run), rid=run?.id
   useEffect(()=>{
     if(!watch||!rid)return
@@ -108,7 +111,7 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     return()=>{observer.disconnect();clearTimeout(timer)}
   },[ready,sid,messages,run?.status])
   async function send(text:string){
-    if(issued.current||!ready||!text.trim()||(active.current&&(activeRun(active.current)||active.current.status==='uncertain')))return
+    if(connection?.state==='disconnected'||issued.current||!ready||!text.trim()||(active.current&&(activeRun(active.current)||active.current.status==='uncertain')))return
     if(text.length>8192){setError('Use 8,192 characters or fewer.');return}
     // Reuse this ID after ambiguous transport failure; never blindly POST on mount/reconnect.
     const prior=readLocal(sid+':receipt'),priorText=readLocal(sid+':pending-text')
@@ -133,7 +136,8 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       if(alive.current&&active.current?.id===r.id)assign(accept(active.current,next,sid))}
     catch{if(alive.current)setError('Stop not confirmed. Check status before retrying.')}
   }
-  const notice=error||store.error||(run?.status==='uncertain'?'Delivery unconfirmed. Check this conversation before retrying.':
+  const readError=error==='Couldn’t refresh this conversation.'||error==='Connection interrupted. Reconnecting…'
+  const notice=(connection?.state==='disconnected'&&readError?'':error)||store.error||(run?.status==='uncertain'?'Delivery unconfirmed. Check this conversation before retrying.':
     run?.status==='interrupted'?'Run interrupted. Check the saved reply before retrying.':run?.status==='failed'?'Reply failed.':'')
   return <section className="stalker-panel" id={'stalker-panel-'+mode} role="tabpanel" aria-labelledby={'stalker-tab-'+mode}
     data-stalker-panel data-tab={mode} data-active>
@@ -151,7 +155,8 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       <StalkerLiveFiles files={store.files} disabled={store.busy||!!watch} onSummarize={store.summarize} onRemove={store.remove}/>
     </div></div></div>
     {notice&&<div className="stalker-error" role="alert">{notice} <button className="stalker-text-button" onClick={()=>setGeneration(n=>n+1)}>Refresh</button></div>}
-    {ready&&<StalkerComposer onAttach={store.attach} active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
+    <ConnectionNotice/>
+    {ready&&<StalkerComposer sendDisabled={connection?.state==='disconnected'} onAttach={store.attach} active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
       onFocus={()=>onFocus(true)} onBlur={()=>onFocus(false)} status={watch?'generating':sending?'sending':'idle'}
       models={models} selectedModelId={selectedRoute} onModelSelect={onModelSelect} onStop={stop} onSend={({text})=>void send(text)} />}
   </section>

@@ -44,6 +44,26 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def private_test_profile(home, provider_port, workspace):
+    """Only an isolated loopback provider is approved for either smoke test."""
+    profile = {
+        'model': {'provider':'custom','default':'stalker-check','base_url':f'http://127.0.0.1:{provider_port}/v1','context_length':131072},
+        'security':{'allow_lazy_installs':False}, 'platform_toolsets':{'api_server':[]}, 'mcp_servers':{}, 'memory':{'memory_enabled':False,'user_profile_enabled':False},
+        'auxiliary':{'title_generation':{'enabled':False}}, 'fallback_providers':[], 'agent':{'max_turns':2}
+    }
+    aliases = {}
+    if workspace:
+        named = {'name':'fixture','base_url':f'http://127.0.0.1:{provider_port}/v1','model':'stalker-check',
+                 'api_key':'synthetic-local-key-only', 'models':['stalker-check']}
+        profile['custom_providers'] = [named]
+        profile['model']['provider'] = 'custom:fixture'
+        aliases = {'local-fixture':{'provider':'custom:fixture','model':'stalker-check'}}
+        profile['platforms'] = {'api_server':{'enabled': True,'extra':{'model_routes':aliases}}}
+        profile['stalker'] = {'allowed_routes':list(aliases), 'route_defaults':{'agent':'local-fixture','chat':'local-fixture'}}
+    (home/'config.yaml').write_text(json.dumps(profile))
+    return aliases
+
+
 async def main(home, args):
     from aiohttp import web
     from gateway.config import PlatformConfig
@@ -75,21 +95,7 @@ async def main(home, args):
     await provider.setup()
     provider_port = free_port()
     await web.TCPSite(provider,'127.0.0.1',provider_port).start()
-    profile = {
-        'model': {'provider':'custom','default':'stalker-check','base_url':f'http://127.0.0.1:{provider_port}/v1','context_length':131072},
-        'security':{'allow_lazy_installs':False}, 'platform_toolsets':{'api_server':[]}, 'mcp_servers':{}, 'memory':{'memory_enabled':False,'user_profile_enabled':False},
-        'auxiliary':{'title_generation':{'enabled':False}}, 'fallback_providers':[], 'agent':{'max_turns':2}
-    }
-    aliases = {}
-    if args.workspace:
-        named = {'name':'fixture','base_url':f'http://127.0.0.1:{provider_port}/v1','model':'stalker-check',
-                 'api_key':'synthetic-local-key-only', 'models':['stalker-check']}
-        profile['custom_providers'] = [named]
-        profile['model']['provider'] = 'custom:fixture'
-        aliases = {'local-fixture':{'provider':'custom:fixture','model':'stalker-check'}}
-        profile['platforms'] = {'api_server':{'enabled': True,'extra':{'model_routes':aliases}}}
-        profile['stalker'] = {'allowed_routes':list(aliases), 'route_defaults':{'agent':'local-fixture','chat':'local-fixture'}}
-    (home/'config.yaml').write_text(json.dumps(profile))
+    aliases = private_test_profile(home, provider_port, args.workspace)
     key, password, token = [secrets.token_urlsafe(32) for _ in range(3)]
     if args.workspace:
         os.environ["STALKER_PRIVATE_BRIDGE_TOKEN"] = token

@@ -6,24 +6,21 @@ Exercises the approved mobile shell through the same edge auth & lifecycle route
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 import secrets
 import tempfile
 from contextlib import suppress
 
-from bridge_check import ROOT, isolate, free_port
+from bridge_check import ROOT, isolate, free_port, private_test_profile
 
 
 async def check(home, chrome):
-    import aiohttp
     from aiohttp import web
     from playwright.async_api import async_playwright
     from gateway.config import PlatformConfig
     from gateway.platforms.api_server import APIServerAdapter
-    from gateway.stalker_bridge import Config, HERMES, create_app
-    from gateway.stalker_history import History
-    from gateway.stalker_routes import register
-    from gateway.stalker_session_remote import SessionRemote
+    from gateway.stalker_bridge import Config, create_app
 
     calls=[]
     release=asyncio.Event()
@@ -54,36 +51,16 @@ async def check(home, chrome):
     fixture=web.AppRunner(provider,access_log=None);await fixture.setup()
     provider_port=free_port()
     await web.TCPSite(fixture,'127.0.0.1',provider_port).start()
-    (home/'config.yaml').write_text(json.dumps({'model':{'provider':'custom','default':'stalker-check',
-        'base_url':f'http://127.0.0.1:{provider_port}/v1','context_length':131072},
-        'security':{'allow_lazy_installs':False},'platform_toolsets':{'api_server':[]},'mcp_servers':{},
-        'memory':{'memory_enabled':False,'user_profile_enabled':False},'auxiliary':{'title_generation':{'enabled':False}},
-        'fallback_providers':[],'agent':{'max_turns':2}}))
-    key,password=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
+    aliases = private_test_profile(home, provider_port, workspace=True)
+    key, password, token = [secrets.token_urlsafe(32) for _ in range(3)]
+    os.environ['STALKER_PRIVATE_BRIDGE_TOKEN'] = token
     port=free_port();origin=f'http://127.0.0.1:{free_port()}'
-    config=Config(origin,f'http://127.0.0.1:{port}','custom','stalker-check',password,key)
+    config=Config(origin,f'http://127.0.0.1:{port}',None,None,password,key,stalker_bridge_token=token)
     async def start():
-        adapter=APIServerAdapter(PlatformConfig(enabled=True,extra={'host':'127.0.0.1','port':port,'key':key}))
+        adapter=APIServerAdapter(PlatformConfig(enabled=True,extra={
+            'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases,'stalker_private_profile':'default'}))
         assert await adapter.connect()
-        shell=create_app(config, ROOT/'web/stalker-pwa/dist-live',development_probe=True)
-        # Compose the production edge middleware, allowlisted shell and transport
-        # with this feature's registered routes; no broad model tool authority.
-        app=web.Application(middlewares=list(shell.middlewares),client_max_size=32768)
-        app.cleanup_ctx.extend(shell.cleanup_ctx)
-        async def admit(req,thread,route):
-            assert thread['owner']==req['owner'] and route is None
-            return {'provider':'custom','model':'stalker-check','require_model_lock':True}
-        from gateway.stalker_extensions import register_context
-        from gateway.stalker_activity_routes import register as register_activity
-        history=History(home/'stalker-state.db')
-        register(app,history,lambda req:SessionRemote(req.app[HERMES]),admit)
-        register_context(app,history)
-        register_activity(app,history)
-        for route in shell.router.routes():
-            if route.resource.canonical=='/{name}' and route.method=='GET':
-                app.router.add_get('/{name:.*}',route.handler);break
-        else:
-            raise AssertionError('Missing approved static shell')
+        app=create_app(config, ROOT/'web/stalker-pwa/dist-live',state_dir=home/'stalker-edge')
         runner=web.AppRunner(app,access_log=None);await runner.setup()
         await web.TCPSite(runner,'127.0.0.1',int(origin.rsplit(':',1)[1])).start()
         return adapter,runner

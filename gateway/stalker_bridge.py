@@ -55,7 +55,7 @@ class Config:
         if any(not re.fullmatch(r'[!-~]{16,512}', v or '') for v in (self.password, self.key)) or self.password == self.key:
             raise ValueError("Use two distinct, strong secrets")
         if self.stalker_bridge_token is not None and (
-                not re.fullmatch(r'[!-~]{32,512}', self.stalker_bridge_token) or
+                not re.fullmatch(r'[!-~]{32,256}', self.stalker_bridge_token) or
                 self.stalker_bridge_token in (self.key, self.password)):
             raise ValueError("Use a distinct, server-only Stalker run-admission token")
         if (self.provider is None) != (self.model is None) or (self.provider is not None and any(

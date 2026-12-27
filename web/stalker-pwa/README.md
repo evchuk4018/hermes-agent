@@ -85,8 +85,9 @@ strong `API_SERVER_KEY`, `platform_toolsets.api_server: []`, no MCP, external
 account bindings or fallback providers, and
 `auxiliary.title_generation.enabled: false`. Configure the runtime's actual
 model/provider locally. Supply the same gateway key and a *distinct*, random
-`STALKER_OWNER_PASSWORD` and a separate random `STALKER_BRIDGE_TOKEN` (at least 32 characters,
-provisioned in both the edge and the trusted gateway) via your secret manager;
+`STALKER_OWNER_PASSWORD` and a separately generated 32–256 character admission secret via your secret manager.
+Use `STALKER_BRIDGE_TOKEN` at the edge and `STALKER_PRIVATE_BRIDGE_TOKEN` on
+the dedicated gateway, with matching `platforms.api_server.extra.stalker_private_profile: default`;
 never use frontend env variables, command-line arguments, or checked-in secrets.
 
 ```sh

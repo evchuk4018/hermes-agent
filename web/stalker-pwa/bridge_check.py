@@ -92,9 +92,9 @@ async def main(home, args):
     (home/'config.yaml').write_text(json.dumps(profile))
     key, password, token = [secrets.token_urlsafe(32) for _ in range(3)]
     if args.workspace:
-        os.environ["STALKER_BRIDGE_TOKEN"] = token
+        os.environ["STALKER_PRIVATE_BRIDGE_TOKEN"] = token
     port = free_port()
-    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases}))
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key,'model_routes':aliases,'stalker_private_profile':'default' if args.workspace else None}))
     assert await adapter.connect()
     edge_port = free_port()
     origin = f'http://127.0.0.1:{edge_port}'

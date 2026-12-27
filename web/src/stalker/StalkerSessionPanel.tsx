@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {StalkerLiveFiles,useSessionFiles} from './StalkerLiveFiles'
+import {LiveRunApprovals} from './LiveRunApprovals'
 import {agentNotices} from './live-activity'
 import {StalkerComposer} from './StalkerComposer'
 import {StalkerMessageFeed} from './StalkerMessageFeed'
@@ -137,6 +138,7 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     <div className="stalker-panel-scroll-region"><div className="stalker-panel-scroll" ref={node} onScroll={()=>{
       const el=node.current;if(el){follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<20;writeLocal(sid+':scroll',String(el.scrollTop))}
     }}><div className="stalker-panel-content"><StalkerMessageFeed messages={[...project(messages,run),...notices]} threadId={sid} label={mode==='chat'?'Chat':'Agent'}/>
+      {run?.status==='running'&&<LiveRunApprovals key={run.id} runId={run.id}/>}
       {run?.status==='completed' && run.usage && <small className="stalker-run-usage" aria-label="Last run usage">
         {[run.usage.provider,run.usage.model].filter(Boolean).join(' · ')}
         {run.usage.total_tokens !== null && ' · '+run.usage.total_tokens.toLocaleString()+' tokens'}

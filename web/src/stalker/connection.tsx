@@ -21,7 +21,9 @@ export function ConnectionRoot({children}: {children: ReactNode}) {
 
   const update = (value: State) => { actual.current = value; setState(value) }
   const retry = useCallback(() => {
-    if (current.current || !navigator.onLine) return
+    // LAN, VPN and loopback services can work while the OS reports no Internet.
+    // Only an authenticated response proves this particular service is ready.
+    if (current.current) return
     const controller = new AbortController()
     current.current = controller
     if (actual.current === 'disconnected') setRetrying(true)
@@ -33,7 +35,7 @@ export function ConnectionRoot({children}: {children: ReactNode}) {
         })
         const data = await response.json()
         if (!response.ok || data?.ready !== true) throw Error('Unavailable')
-        if (current.current !== controller || controller.signal.aborted || !navigator.onLine) return
+        if (current.current !== controller || controller.signal.aborted) return
         update('connected')
         if (previousFailure.current) {previousFailure.current = false; setRecovery(n => n + 1)}
       } catch {
@@ -75,7 +77,7 @@ export function ConnectionNotice() {
   if (connection?.state !== 'disconnected') return null
   return <div className="stalker-error stalker-disconnected" role="status" aria-live="polite">
     <span><WifiOff size={17} aria-hidden="true"/>Disconnected</span>
-    <button className="stalker-text-button" type="button" disabled={connection.retrying || !navigator.onLine}
+    <button className="stalker-text-button" type="button" disabled={connection.retrying}
       onClick={connection.retry} aria-label="Retry connection">
       <RefreshCw size={16} aria-hidden="true" className={connection.retrying ? 'stalker-retrying' : undefined}/>
       Retry

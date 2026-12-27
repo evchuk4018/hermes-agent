@@ -170,6 +170,9 @@ async def main(home, args):
                                                 http_credentials={'username':'owner','password':password,'origin':origin})
             await context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
             page=await context.new_page()
+            # An isolated LAN can be reachable even with no default Internet route.
+            # The OS heuristic must never suppress a real same-origin health probe.
+            await context.add_init_script("Object.defineProperty(navigator,'onLine',{get:()=>false})")
             await page.goto(origin)
             await page.get_by_role('textbox',name='Message',exact=True).fill(question)
             await page.get_by_role('button',name='Send message',exact=True).click()

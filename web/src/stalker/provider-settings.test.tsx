@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ProviderRoutesRoot, ProviderSettings, useRouteSelection } from './provider-settings'
+import { confirmedDefaultRoute, ProviderRoutesRoot, ProviderSettings, useRouteSelection } from './provider-settings'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -51,4 +51,16 @@ it('renders configured server defaults, disables unavailable routes, and separat
     expect(fetch.mock.calls.filter(([,init]) => init.method === 'POST')[0][1].body)
       .toBe(JSON.stringify({mode:'chat', routeId:'desk'}))
   } finally { await act(async () => root.unmount()); container.remove() }
+})
+
+
+it('a fast first send may use only the confirmed configured default of its own mode', async () => {
+  const catalog = {defaults:{agent:'local',chat:'gone'},routes:[
+    {id:'local',status:'configured'},{id:'gone',status:'credentials_unavailable'}]}
+  const fetch=vi.fn(async()=>({ok:true,json:async()=>catalog}))
+  vi.stubGlobal('fetch',fetch)
+  await expect(confirmedDefaultRoute('agent')).resolves.toBe('local')
+  await expect(confirmedDefaultRoute('chat')).rejects.toThrow('Choose an available model')
+  await expect(confirmedDefaultRoute('coding')).rejects.toThrow('Choose an available model')
+  expect(fetch.mock.calls).toHaveLength(3)
 })

@@ -3,6 +3,7 @@ import {StalkerLiveFiles,useSessionFiles} from './StalkerLiveFiles'
 import {LiveRunApprovals} from './LiveRunApprovals'
 import {agentNotices} from './live-activity'
 import {StalkerComposer} from './StalkerComposer'
+import {confirmedDefaultRoute} from './provider-settings'
 import {StalkerMessageFeed} from './StalkerMessageFeed'
 import {accept,activeRun,api,history,project,readLocal,writeLocal,type Snapshot,type Thread} from './live-sessions'
 import type {StalkerMessage,StalkerModelOption} from './types'
@@ -113,11 +114,12 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     const prior=readLocal(sid+':receipt'),priorText=readLocal(sid+':pending-text')
     if(prior&&priorText!==text){setError('Check the previous send before changing it.');return}
     const requestId=prior||crypto.randomUUID()
-    const routeId=prior?readLocal(sid+':pending-route'):selectedRoute
-    if(!routeId){setError('Choose a model first.');return}
-    writeLocal(sid+':receipt',requestId);writeLocal(sid+':pending-text',text);writeLocal(sid+':pending-route',routeId??'')
     try{
       issued.current=true;setSending(true);setError('')
+      const routeId=prior?readLocal(sid+':pending-route'):selectedRoute||await confirmedDefaultRoute(mode)
+      if(!routeId)throw Error('Choose an available model in Settings.')
+      if(!alive.current)return
+      writeLocal(sid+':receipt',requestId);writeLocal(sid+':pending-text',text);writeLocal(sid+':pending-route',routeId)
       const next=await api<Snapshot>('/sessions/'+sid+'/runs','POST',{requestId,text,...(routeId?{routeId}:{})})
       writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');writeLocal(sid+':draft','')
       if(alive.current)onRouteAccepted?.()

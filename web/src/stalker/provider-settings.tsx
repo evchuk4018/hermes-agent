@@ -27,6 +27,16 @@ async function request(path = '', data?: object): Promise<RouteCatalog> {
   return result
 }
 
+/** A first tap may precede the initial catalog. Use only its explicit mode default. */
+export async function confirmedDefaultRoute(mode: RouteMode): Promise<string> {
+  const catalog = await request()
+  const chosen = catalog.defaults[mode]
+  if (!chosen || !catalog.routes.some(r => r.id === chosen && r.status === 'configured')) {
+    throw Error('Choose an available model in Settings.')
+  }
+  return chosen
+}
+
 const Context = createContext<{
   catalog: RouteCatalog | null
   saving: boolean

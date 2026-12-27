@@ -1,0 +1,250 @@
+"""Single-owner Stalker edge. The browser never addresses a Hermes API directly."""
+import argparse
+import asyncio
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import aiohttp
+from aiohttp import web
+
+MAX_REPLY = 512 * 1024
+KEEP_SECONDS = 600
+MAX_REQUESTS = 128
+
+
+class Fault(Exception):
+    def __init__(self, status, code):
+        self.status, self.code = status, code
+
+
+@dataclass(frozen=True)
+class Config:
+    origin: str
+    upstream: str
+    provider: str
+    model: str
+    password: str = field(repr=False)
+    key: str = field(repr=False)
+    timeout: float = 90
+
+    def __post_init__(self):
+        for url in (self.origin, self.upstream):
+            parts = urlsplit(url)
+            if (not parts.hostname or parts.username is not None or parts.password is not None
+                    or parts.path or parts.query or parts.fragment or parts.port == 0
+                    or parts.scheme not in ('http', 'https')):
+                raise ValueError("Expected an HTTP(S) origin without a path or credentials")
+        private = urlsplit(self.upstream)
+        if not ipaddress.ip_address(private.hostname).is_loopback:
+            raise ValueError("Hermes must be bound to a numeric loopback address")
+        public = urlsplit(self.origin)
+        if public.scheme != 'https' and public.hostname not in ('127.0.0.1', '::1'):
+            raise ValueError("Use HTTPS except on loopback")
+        if not (1 <= self.timeout <= 300):
+            raise ValueError("Timeout must be between 1 and 300 seconds")
+        if any(not re.fullmatch(r'[!-~]{16,512}', v or '') for v in (self.password, self.key)) or self.password == self.key:
+            raise ValueError("Use two distinct, strong secrets")
+        if any(not re.fullmatch(r'[A-Za-z0-9._/-]{1,160}', v or '') for v in (self.provider, self.model)):
+            raise ValueError("Provide a server-configured model and provider")
+
+
+class Hermes:
+    def __init__(self, config, session):
+        self.config, self.http = config, session
+
+    async def call(self, method, path, body=None):
+        # The entry points below construct paths; no browser path/URL is forwarded.
+        if not re.fullmatch(r'/(?:health|v1/(?:capabilities|models|toolsets)|api/sessions(?:/stalker_[a-f0-9]{32}/chat)?)', path):
+            raise ValueError("Unsupported private route")
+        try:
+            async with self.http.request(method, self.config.upstream + path, json=body,
+                                         headers={'Authorization': 'Bearer ' + self.config.key},
+                                         allow_redirects=False) as response:
+                if response.status in (401, 403):
+                    raise Fault(502, "upstream_auth")
+                if not 200 <= response.status < 300:
+                    raise Fault(502, "upstream_failed")
+                if response.content_type != 'application/json':
+                    raise Fault(502, "bad_response")
+                buf = bytearray()
+                async for chunk in response.content.iter_chunked(16384):
+                    if len(buf) + len(chunk) > MAX_REPLY:
+                        raise Fault(502, "bad_response")
+                    buf.extend(chunk)
+                value = json.loads(buf)
+                if not isinstance(value, dict):
+                    raise Fault(502, "bad_response")
+                return value
+        except asyncio.TimeoutError:
+            raise Fault(504, "timeout") from None
+        except (aiohttp.ClientError, OSError):
+            raise Fault(503, "disconnected") from None
+        except (UnicodeError, ValueError, RecursionError):
+            raise Fault(502, "bad_response") from None
+
+    async def check(self):
+        health, caps, models, toolsets = await asyncio.gather(
+            self.call("GET", "/health"), self.call("GET", "/v1/capabilities"),
+            self.call("GET", "/v1/models"), self.call("GET", "/v1/toolsets"))
+        features, auth = caps.get("features"), caps.get("auth")
+        catalog = toolsets.get("data")
+        if (toolsets.get("platform") != "api_server" or not isinstance(catalog, list) or not catalog
+                or any(not isinstance(row, dict) or row.get("enabled") is not False for row in catalog)):
+            raise Fault(503, "tools_enabled")
+        if (health.get("status") != "ok" or health.get("platform") != "hermes-agent"
+                or caps.get("object") != "hermes.api_server.capabilities" or caps.get("platform") != "hermes-agent"
+                or not isinstance(auth, dict) or auth.get("type") != "bearer" or auth.get("required") is not True
+                or not isinstance(features, dict) or any(features.get(f) is not True for f in
+                ("session_resources", "session_chat", "session_model_lock"))
+                or not isinstance(models.get("data"), list) or not any(
+                    isinstance(m, dict) and m.get("id") == caps.get("model") and bool(m.get("id")) for m in models["data"])):
+            raise Fault(503, "incompatible")
+
+
+HERMES = web.AppKey("hermes", Hermes)
+
+
+def create_app(config: Config, dist: Path):
+    dist = dist.resolve()
+    index = dist / 'index.html'
+    if not index.is_file() or '<meta name="stalker-mode" content="live"' not in index.read_text():
+        raise ValueError("Build the live PWA first; never serve a demo as live")
+    # Snapshot the known immutable shell; never serve directories or arbitrary paths.
+    assets = {p.relative_to(dist).as_posix(): p for p in dist.rglob('*')
+              if p.is_file() and p.resolve().is_relative_to(dist) and re.fullmatch(
+                  r'(?:index\.html|manifest\.webmanifest|frog-(?:180|192|512)\.png|assets/[\w.-]+\.(?:js|css|woff2?|ttf))',
+                  p.relative_to(dist).as_posix())}
+    expected = aiohttp.BasicAuth('owner', config.password).encode().encode()
+
+    @web.middleware
+    async def guard(request, handler):
+        if (request.headers.get('Host') != urlsplit(config.origin).netloc
+                or request.headers.get("Sec-Fetch-Site") == "cross-site"
+                or ("Origin" in request.headers and request.headers['Origin'] != config.origin)
+                or (request.method not in ("GET", "HEAD") and request.headers.get("Origin") != config.origin)):
+            response = web.json_response({"error": "forbidden"}, status=403)
+        elif not hmac.compare_digest(request.headers.get("Authorization", "").encode(), expected):
+            response = web.json_response({"error": "unauthorized"}, status=401,
+                                          headers={'WWW-Authenticate': 'Basic realm="Stalker", charset="UTF-8"'})
+        else:
+            request["owner"] = "owner"
+            try:
+                response = await handler(request)
+            except Fault as exc:
+                response = web.json_response({"error": exc.code}, status=exc.status)
+            except web.HTTPException as exc:
+                response = web.json_response({"error": "invalid_request"}, status=exc.status)
+        response.headers.update({'Cache-Control': 'no-store', 'Vary': 'Authorization', 'Referrer-Policy': 'no-referrer',
+                                 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+                                 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"})
+        return response
+
+    app = web.Application(middlewares=[guard], client_max_size=32768)
+
+    async def startup(app):
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=config.timeout),
+                                         cookie_jar=aiohttp.DummyCookieJar(), trust_env=False) as client:
+            app[HERMES] = Hermes(config, client)
+            yield
+    app.cleanup_ctx.append(startup)
+    session_id = None
+    lock = asyncio.Lock()
+    ledger = {}
+
+    async def status(request):
+        await request.app[HERMES].check()
+        return web.json_response({"ready": True})
+
+    async def message(request):
+        nonlocal session_id
+        if request.content_type != 'application/json':
+            raise Fault(415, "invalid_request")
+        try:
+            body = await request.json()
+        except (ValueError, UnicodeError, RecursionError):
+            raise Fault(400, "invalid_request") from None
+        if (not isinstance(body, dict) or set(body) != {"requestId", "text"}
+                or not isinstance(body['requestId'], str) or not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', body['requestId'])
+                or not isinstance(body['text'], str) or not 1 <= len(body['text'].strip()) <= 8192):
+            raise Fault(400, "invalid_request")
+        ident, text = body['requestId'], body['text'].strip()
+        try:
+            digest = hashlib.sha256(text.encode()).digest()
+        except UnicodeError:
+            raise Fault(400, "invalid_request") from None
+        now = time.monotonic()
+        for expired in [k for k, v in ledger.items() if now - v[0] > KEEP_SECONDS]:
+            del ledger[expired]
+        if ident in ledger:
+            _, known, result = ledger[ident]
+            if known != digest:
+                raise Fault(409, "id_conflict")
+            if isinstance(result, Fault):
+                raise result
+            return web.json_response(result)
+        if lock.locked() or len(ledger) >= MAX_REQUESTS:
+            raise Fault(429, "busy")
+        async with lock:
+            upstream = request.app[HERMES]
+            await upstream.check()
+            pin = {"provider": config.provider, "model": config.model, "require_model_lock": True}
+            if session_id is None:
+                candidate = "stalker_" + uuid.uuid4().hex
+                created = await upstream.call("POST", "/api/sessions", {"id": candidate, **pin})
+                record = created.get("session")
+                if created.get("object") != "hermes.session" or not isinstance(record, dict) or record.get("id") != candidate:
+                    raise Fault(502, "bad_response")
+                session_id = candidate
+            # Reserve before invoking Hermes. A lost reply is not permission to replay a tool/run.
+            ledger[ident] = (now, digest, Fault(409, "delivery_unknown"))
+            try:
+                response = await upstream.call("POST", f"/api/sessions/{session_id}/chat", {"message": text, **pin})
+                runtime, msg = response.get('runtime'), response.get('message')
+                if (not isinstance(runtime, dict) or (runtime.get('provider'), runtime.get('model'), runtime.get('model_lock'))
+                        != (config.provider, config.model, 'confirmed') or not isinstance(msg, dict) or msg.get('role') != 'assistant'
+                        or not isinstance(msg.get('content'), str) or not msg['content'].strip()
+                        or any(key in msg['content'] for key in (config.password, config.key))):
+                    raise Fault(502, "bad_response")
+                result = {"text": msg['content'], "requestId": ident}
+            except Fault as exc:
+                ledger[ident] = (now, digest, Fault(exc.status, exc.code))
+                raise
+            ledger[ident] = (now, digest, result)
+            return web.json_response(result)
+
+    async def shell(request):
+        path = assets.get(request.match_info.get('name') or 'index.html')
+        if not path:
+            raise web.HTTPNotFound()
+        return web.FileResponse(path)
+    app.router.add_get('/api/stalker/status', status)
+    app.router.add_post('/api/stalker/messages', message)
+    app.router.add_get('/{name:.*}', shell)
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=4174)
+    parser.add_argument('--origin', default='http://127.0.0.1:4174')
+    parser.add_argument('--upstream', default='http://127.0.0.1:8642')
+    parser.add_argument('--provider', required=True)
+    parser.add_argument('--model', required=True)
+    parser.add_argument('--dist', type=Path, default=Path('web/stalker-pwa/dist-live'))
+    args = parser.parse_args()
+    config = Config(args.origin, args.upstream, args.provider, args.model, os.getenv('STALKER_OWNER_PASSWORD', ''),
+                    os.getenv('API_SERVER_KEY', ''))
+    web.run_app(create_app(config, args.dist), host='127.0.0.1', port=args.port, access_log=None)
+
+
+if __name__ == '__main__':
+    main()

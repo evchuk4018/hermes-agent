@@ -46,6 +46,7 @@ export function StalkerComposer({
   onBlur,
   attachments = [],
   onAttach,
+  textOnly = false,
   onRemoveAttachment,
   models = [],
   selectedModelId,
@@ -189,7 +190,7 @@ export function StalkerComposer({
     event.preventDefault();
   };
 
-  const attachButton = (
+  const attachButton = !textOnly && (
     <button
       key="attach"
       type="button"
@@ -233,7 +234,7 @@ export function StalkerComposer({
     </button>
   );
 
-  const stopButton = (
+  const stopButton = onStop && (
     <button
       type="button"
       className="stalker-send-button stalker-stop-button"

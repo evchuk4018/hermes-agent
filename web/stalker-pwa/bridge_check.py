@@ -1,0 +1,138 @@
+"""Synthetic, loopback-only E2E. Launch via the repository venv after a live build."""
+import argparse
+import asyncio
+import ipaddress
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+
+def isolate(home):
+    # Never inherit an owner's provider/account credentials or configuration.
+    path = os.environ.get('PATH', '')
+    os.environ.clear()
+    os.environ.update(HOME=str(home), HERMES_HOME=str(home), PATH=path, NO_PROXY='*',
+                      CUSTOM_API_KEY='local-test-only', HERMES_DISABLE_LAZY_INSTALLS='1', NO_COLOR='1', DO_NOT_TRACK='1')
+    def local_only(event, args):
+        if event in ('socket.connect', 'socket.getaddrinfo', 'socket.gethostbyname'):
+            addr = args[1] if event == 'socket.connect' else args[0]
+            if event == 'socket.connect':
+                if not isinstance(addr, tuple):  # Chromium driver local pipe/socket
+                    return
+                addr = addr[0]
+            if addr not in ('localhost', None, '', b'localhost'):
+                try:
+                    if ipaddress.ip_address(addr).is_loopback:
+                        return
+                except ValueError:
+                    pass
+                raise PermissionError('External network disabled in local Stalker check')
+    sys.addaudithook(local_only)
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+async def main(home, args):
+    from aiohttp import web
+    from gateway.config import PlatformConfig
+    from gateway.platforms.api_server import APIServerAdapter
+    from gateway.stalker_bridge import Config, create_app
+    from playwright.async_api import async_playwright
+
+    calls = []
+    nonce = secrets.token_hex(5)
+    question = 'Read back the test receipt for ' + nonce
+    answer = 'Local receipt confirmed: ' + nonce
+
+    async def completion(request):
+        body = await request.json()
+        assert body.get('model') == 'stalker-check'
+        assert not body.get('tools'), 'The synthetic profile must have no model tools'
+        assert any(m.get('role') == 'user' and question in str(m.get('content')) for m in body['messages'])
+        calls.append(body['model'])
+        message = {'role': 'assistant', 'content': answer}
+        envelope = {'id': 'local-test', 'model': 'stalker-check', 'created': 1}
+        if body.get('stream'):
+            chunks = [{**envelope, 'object':'chat.completion.chunk','choices':[{'index':0,'delta':message,'finish_reason':None}]},
+                      {**envelope, 'object':'chat.completion.chunk','choices':[{'index':0,'delta':{},'finish_reason':'stop'}]}]
+            return web.Response(content_type='text/event-stream', text=''.join('data: '+json.dumps(c)+'\n\n' for c in chunks)+'data: [DONE]\n\n')
+        return web.json_response({**envelope, 'object':'chat.completion', 'choices':[{'index':0,'message':message,'finish_reason':'stop'}],
+                                  'usage':{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15}})
+    fixture = web.Application()
+    fixture.router.add_post('/v1/chat/completions', completion)
+    provider = web.AppRunner(fixture, access_log=None)
+    await provider.setup()
+    provider_port = free_port()
+    await web.TCPSite(provider,'127.0.0.1',provider_port).start()
+    (home/'config.yaml').write_text(json.dumps({
+        'model': {'provider':'custom','default':'stalker-check','base_url':f'http://127.0.0.1:{provider_port}/v1','context_length':131072},
+        'security':{'allow_lazy_installs':False}, 'platform_toolsets':{'api_server':[]}, 'mcp_servers':{}, 'memory':{'memory_enabled':False,'user_profile_enabled':False},
+        'auxiliary':{'title_generation':{'enabled':False}}, 'fallback_providers':[], 'agent':{'max_turns':2}
+    }))
+    key, password = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    port = free_port()
+    adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={'host':'127.0.0.1','port':port,'key':key}))
+    assert await adapter.connect()
+    edge_port = free_port()
+    origin = f'http://127.0.0.1:{edge_port}'
+    config = Config(origin,f'http://127.0.0.1:{port}','custom','stalker-check',password,key)
+    edge = web.AppRunner(create_app(config, ROOT/'web/stalker-pwa/dist-live'),access_log=None)
+    await edge.setup()
+    await web.TCPSite(edge,'127.0.0.1',edge_port).start()
+    try:
+        if args.http_only:
+            import aiohttp, uuid
+            async with aiohttp.ClientSession(auth=aiohttp.BasicAuth('owner',password)) as client:
+                async with client.post(origin + '/api/stalker/messages',headers={'Origin':origin},json={'text':question,'requestId':str(uuid.uuid4())}) as response:
+                    result = await response.json()
+                    assert response.status == 200 and result['text'] == answer, (response.status, result)
+            assert len(calls) == 1
+            print('PASS: Stalker HTTP → native Hermes session + AIAgent → one local provider call → verified reply')
+            return
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(executable_path=args.chromium or shutil.which('chromium'),
+                                                args=['--disable-background-networking','--disable-component-update',
+                                                      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+            context = await browser.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True,
+                                                http_credentials={'username':'owner','password':password,'origin':origin})
+            await context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
+            page=await context.new_page()
+            await page.goto(origin)
+            await page.get_by_role('textbox',name='Message',exact=True).fill(question)
+            await page.get_by_role('button',name='Send message',exact=True).click()
+            await page.get_by_text(answer,exact=True).wait_for(timeout=65000)
+            assert len(calls) == 1
+            assert not await page.get_by_text('Fixture details').count()
+            assert not await page.get_by_text('Connected', exact=True).count()
+            if args.capture:
+                await page.screenshot(path=args.capture)
+            print('PASS: 390x844 existing composer → authenticated Stalker → native Hermes session + AIAgent → one local provider call → verified reply')
+            await browser.close()
+    finally:
+        await edge.cleanup()
+        await adapter.disconnect()
+        await provider.cleanup()
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--capture', type=Path)
+    parser.add_argument('--chromium')
+    parser.add_argument('--http-only',action='store_true')
+    args=parser.parse_args()
+    with tempfile.TemporaryDirectory() as temp:
+        home=Path(temp)
+        isolate(home)
+        asyncio.run(main(home,args))

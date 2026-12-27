@@ -47,3 +47,73 @@ executable and STALKER_CAPTURES to an existing output directory.
 The test serves a temporary copy on loopback and changes only its worker
 version to exercise a waiting update. It emulates viewport insets and
 connectivity, without performing a device install or requesting permissions.
+
+## Authenticated text bridge (separate live build)
+
+The development edge serves the existing composer at `/`. It is single-owner,
+not a public Hermes proxy. Use a fresh origin with no previously installed
+demo service worker. Static/demo builds retain their own worker and fixtures;
+the edge refuses to serve them. Live mode never caches responses, loads fixture
+transcripts, or falls back to a simulated reply. The only shared browser
+storage is appearance/haptics. Chat history, tools, and approvals are not
+part of this first transport. Agent messages use one server-owned session;
+refresh clears the visible feed, restarting the bridge creates a fresh session.
+
+**Reproduce without credentials, accounts or model charges:** in a repository
+Python venv with the standard Hermes dependencies, aiohttp and Playwright,
+and the repository's Node 24 environment:
+
+```sh
+npm ci --workspace web --ignore-scripts
+npm run build:stalker --workspace web -- --live
+python web/stalker-pwa/bridge_check.py --chromium /path/to/chromium --capture /tmp/stalker-live.png
+# Without Chromium: same Hermes and deterministic local model, but no UI check.
+python web/stalker-pwa/bridge_check.py --http-only
+scripts/run_tests.sh tests/gateway/test_stalker_bridge.py
+npm test --workspace web -- src/stalker
+```
+
+The check creates an isolated temporary Hermes home; strips inherited account
+credentials; disables model tools, auxiliary title generation, and runtime
+installs; starts the real Hermes HTTP adapter, native session store, AIAgent,
+and an OpenAI-compatible *local deterministic test provider*. It asserts one
+model call and matches a unique per-run receipt in the reply. It is not a test
+of a commercial/model account or a physical phone.
+
+**Manual development:** Use a dedicated loopback Hermes `api_server` with a
+strong `API_SERVER_KEY`, `platform_toolsets.api_server: []`, no MCP, external
+account bindings or fallback providers, and
+`auxiliary.title_generation.enabled: false`. Configure the runtime's actual
+model/provider locally. Supply the same gateway key and a *distinct*, random
+`STALKER_OWNER_PASSWORD` in the bridge process via your secret manager;
+never use frontend env variables, command-line arguments, or checked-in secrets.
+
+```sh
+python -m gateway.stalker_bridge --origin http://127.0.0.1:4174 \
+  --upstream http://127.0.0.1:8642 --provider custom --model YOUR_LOCAL_MODEL
+```
+
+Open `http://127.0.0.1:4174/`; sign in through the browser authentication
+prompt as `owner`. Never expose either loopback listener directly. A future
+production reverse proxy must preserve the configured Host/Origin, terminate
+HTTPS, and protect server secrets; there are **no deployment changes here**.
+Before allowing production tools, integrate trusted pre-dispatch authorization
+and approval gates. The tool catalog check is not a substitute for a sandbox
+or an authoritative deny on tool execution.
+
+The bridge authenticates before contacting Hermes. It checks `/health`,
+`/v1/capabilities`, `/v1/models`, and the authenticated `/v1/toolsets`
+catalog; creates its own native session; calls `/api/sessions/{id}/chat` with a
+server-selected model/provider and `require_model_lock: true`; then verifies
+the *executing* model and provider before returning only the assistant text.
+It does not use the generic completions or runs endpoints, which do not
+enforce this lock. Upstream redirects, extra browser fields, unauthenticated
+Hermes, arbitrary target addresses, enabled toolsets, and mismatched runtime
+receipts fail closed. `GET /api/stalker/status` and
+`POST /api/stalker/messages` are the entire browser API here.
+
+Sends are never automatically repeated. The server serializes turns and retains
+request IDs/results for 10 minutes (128 maximum, in memory). A repeated submit
+of unchanged text after a lost reply uses the same ID in the same mounted tab;
+after expiration, tab reload or server restart, check what was received before
+resending. Do not treat this as durable exactly-once delivery or cancellation.

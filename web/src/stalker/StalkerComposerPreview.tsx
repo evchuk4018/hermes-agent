@@ -1,3 +1,5 @@
+import { StalkerLive } from './StalkerLive'
+import { Mascot } from './Mascot'
 import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
 import { loadAgent } from './agent-storage'
@@ -68,7 +70,10 @@ function HistoryPanel(props: StalkerFixturePanelProps) {
   return props.selectedChat || visited ? <StalkerFixturePanel {...props} /> : null
 }
 
-export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
+function LiveLayer({children, active}: {children: ReactNode; active: boolean}) {
+  return <>{children}{active && <><span className="agent-name">Agent</span><Mascot active decorative/></>}</>
+}
+export function StalkerComposerPreview({ children, live = false }: { children?: ReactNode; live?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [preferences, setPreferences] = useState(readPreferences)
   const [saved, setSaved] = useState(true)
@@ -76,8 +81,9 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
   const feedback = preferences.haptics ? pulse : undefined
   const [activeTab, setActiveTab] = useState<StalkerTab>(readTabFromLocation)
   const [focusedTab, setFocusedTab] = useState<StalkerTab | null>(null)
-  const [agent] = useState(loadAgent)
-  const [history, setHistory] = useState<HistoryState>(initialHistory)
+  const Layer = live ? LiveLayer : ActivityLayer
+  const [agent] = useState(() => live ? undefined : loadAgent())
+  const [history, setHistory] = useState<HistoryState>(() => live ? {threads: [], selected: ''} : initialHistory())
   const shellRef = useRef<HTMLDivElement>(null)
   const latest = useRef(history)
   latest.current = history
@@ -101,16 +107,18 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
     }
   }, [activeTab, history.selected])
   useEffect(() => {
+    if (live) return
     const timer = window.setTimeout(() => saveHistory(history), 100)
     return () => window.clearTimeout(timer)
-  }, [history])
+  }, [history, live])
   useEffect(() => {
+    if (live) return
     const persist = () => saveHistory(latest.current)
     window.addEventListener('pagehide', persist)
     return () => {
       window.removeEventListener('pagehide', persist)
     }
-  }, [])
+  }, [live])
   function handleSelectTab(tab: StalkerTab) {
     if (tab === activeTab) return
     feedback?.()
@@ -182,7 +190,7 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
         setPreferences(next)
         setSaved(savePreferences(next))
       }}>{children}</Settings>
-      <ActivityLayer active={activeTab === 'agent'}>
+      <Layer active={activeTab === 'agent'}>
       <StalkerChatDrawer
         onSettings={() => dialog.current?.showModal()}
         enabled
@@ -191,19 +199,24 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
         threads={drawerThreads(history)}
         selected={history.selected}
         onSelect={id => {select(id); handleSelectTab('chat')}}
-        onNew={() => {createNew(); handleSelectTab('chat')}}
+        onNew={live ? undefined : () => {createNew(); handleSelectTab('chat')}}
         onRename={rename}
         onPin={pin}
         onDelete={remove}
       >
         <div className="stalker-preview-panels">
-          <StalkerFixturePanel
+          {live ? <>
+            <StalkerLive active={activeTab === 'agent'} onFocus={focused => handleFocusChange('agent', focused)} />
+            {activeTab === 'chat' && <section className="stalker-panel" id="stalker-panel-chat" role="tabpanel" aria-labelledby="stalker-tab-chat">
+              <p className="stalker-panel-scroll">Chat history isn’t connected yet. Use Agent to send a message.</p>
+            </section>}
+          </> : <StalkerFixturePanel
             key="agent"
             thread={agent}
             tab="agent"
             active={activeTab === 'agent'}
             onFocusChange={handleFocusChange}
-          />
+          />}
           {history.threads.map(thread => (
             <HistoryPanel
               key={thread.id}
@@ -218,7 +231,7 @@ export function StalkerComposerPreview({ children }: { children?: ReactNode }) {
         </div>
         <StalkerBottomNav activeTab={activeTab} onSelect={handleSelectTab} suppressed={navSuppressed} />
       </StalkerChatDrawer>
-      </ActivityLayer>
+      </Layer>
     </div>
     </Pulse.Provider>
   )

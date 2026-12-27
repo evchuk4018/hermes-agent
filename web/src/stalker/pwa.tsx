@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { StalkerComposerPreview } from './StalkerComposerPreview'
 import './pwa.css'
 
+const live = document.querySelector('meta[name="stalker-mode"]')?.getAttribute('content') === 'live'
+
 function Connectivity() {
   const [status, setStatus] = useState(navigator.onLine ? '' : 'Offline')
   useEffect(() => {
@@ -12,7 +14,7 @@ function Connectivity() {
       setStatus('Offline')
     }
     function online() {
-      setStatus('Online')
+      setStatus('')
       timer = window.setTimeout(() => setStatus(''), 3500)
     }
     window.addEventListener('offline', offline)
@@ -58,7 +60,7 @@ function AppInfo() {
     const sync = () => setStandalone(mode.matches || ('standalone' in navigator && navigator.standalone === true))
     sync()
     mode.addEventListener('change', sync)
-    registerShell().then(setReady, () => setReady(false))
+    if (!live) registerShell().then(setReady, () => setReady(false))
     return () => mode.removeEventListener('change', sync)
   }, [])
 
@@ -66,15 +68,15 @@ function AppInfo() {
     <summary>Stalker · {standalone ? 'Standalone' : 'Install help'}</summary>
     {!standalone && <p>On iPhone, open in Safari and choose Share → Add to Home Screen.
       In Android Chrome, choose Install app or Add to Home screen if offered.</p>}
-    <p>{ready === undefined ? 'Checking offline support…' : ready ? 'Offline shell ready.' : 'Offline shell unavailable.'}
+    <p>{live ? 'Live messages need a connection.' : ready === undefined ? 'Checking offline support…' : ready ? 'Offline shell ready.' : 'Offline shell unavailable.'}
       {' '}Close all Stalker windows to apply pending updates.</p>
-    <p>Local demo only. {'Notification' in window ? 'Push delivery is not connected.' : 'Notifications unavailable in this browser.'}</p>
+    <p>{!live && 'Local demo only. '}{'Notification' in window ? 'Push delivery is not connected.' : 'Notifications unavailable in this browser.'}</p>
   </details>
 }
 
 createRoot(document.getElementById('root')!).render(
   <>
-    <StalkerComposerPreview><AppInfo /></StalkerComposerPreview>
+    <StalkerComposerPreview live={live}><AppInfo /></StalkerComposerPreview>
     <Connectivity />
   </>
 )

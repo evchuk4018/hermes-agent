@@ -249,3 +249,20 @@ def test_native_usage_estimate_is_not_actual_charge():
     usage = {"total_tokens": 9, "cost_status": "estimated", "estimated_cost_usd": 0.003}
     assert usage_summary(runtime, usage)["cost_usd"] == "0.003"
     assert usage_summary(runtime, usage)["cost_status"] == "estimated"
+
+
+def test_named_custom_identity_requires_exact_configured_endpoint(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from gateway.config import PlatformConfig
+    from gateway.platforms.api_server import APIServerAdapter
+    from hermes_cli.config import save_config
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    save_config({"providers": {"desk": {"api":"http://127.0.0.1:9090/v1", "models":["small"]}}})
+    adapter = APIServerAdapter(PlatformConfig(enabled=True))
+    route = {"provider":"custom:desk", "model":"small"}
+    agent = SimpleNamespace(provider="custom", model="small", base_url="http://127.0.0.1:9090/v1")
+    assert adapter._confirmed_runtime_identity(agent, route, {}) == ("custom:desk", "small")
+    agent.base_url = "http://127.0.0.1:9091/v1"
+    with pytest.raises(RuntimeError, match="runtime mismatch"):
+        adapter._confirmed_runtime_identity(agent, route, {})

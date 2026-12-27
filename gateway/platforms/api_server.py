@@ -2709,6 +2709,30 @@ class APIServerAdapter(BasePlatformAdapter):
             return "hermes_browser" if text == "browser" else text
         return "api_server"
 
+    def _confirmed_runtime_identity(self, agent, route, requested):
+        """Validate a confirmed route before spending and after execution.
+
+        Named custom providers resolve to the transport class "custom". Only
+        Hermes's exact saved-endpoint lookup can restore the named identity;
+        never infer it from a model name, global defaults or a requested slug.
+        """
+        expected_provider = self._clean_runtime_id(
+            (route or {}).get("provider") or (requested or {}).get("provider"), max_len=80)
+        expected_model = self._clean_runtime_id(
+            (route or {}).get("model") or (requested or {}).get("model"))
+        actual_provider = self._clean_runtime_id(getattr(agent, "provider", ""), max_len=80)
+        actual_model = self._clean_runtime_id(getattr(agent, "model", ""))
+        if actual_provider == "custom" and expected_provider.startswith("custom:"):
+            from hermes_cli.runtime_provider import find_custom_provider_identity
+            base_url = getattr(agent, "base_url", "")
+            identity = find_custom_provider_identity(base_url) if isinstance(base_url, str) else None
+            if identity:
+                actual_provider = identity
+        if ((expected_provider and actual_provider != expected_provider)
+                or (expected_model and actual_model != expected_model)):
+            raise RuntimeError("confirmed model lock runtime mismatch")
+        return actual_provider, actual_model
+
     def _session_model_override_for(self, session_key: Optional[str]) -> Optional[Dict[str, Any]]:
         """Return the gateway's session ``/model`` override for *session_key*, if any.
 
@@ -7227,6 +7251,8 @@ class APIServerAdapter(BasePlatformAdapter):
                         session_model=session_model,
                         confirmed_runtime_lock=confirmed_runtime_lock,
                     )
+                    if confirmed_runtime_lock:
+                        self._confirmed_runtime_identity(agent, route, requested_runtime)
                     if agent_ref is not None:
                         agent_ref[0] = agent
                     if active_run_id:
@@ -7311,27 +7337,10 @@ class APIServerAdapter(BasePlatformAdapter):
                         else:
                             runtime.setdefault("model", "")
                         if confirmed_runtime_lock:
-                            expected_provider = self._clean_runtime_id(
-                                (route or {}).get("provider")
-                                or (requested_runtime or {}).get("provider"),
-                                max_len=80,
-                            )
-                            expected_model = self._clean_runtime_id(
-                                (route or {}).get("model")
-                                or (requested_runtime or {}).get("model")
-                            )
-                            mismatched = (
-                                (expected_provider and actual_provider != expected_provider)
-                                or (expected_model and actual_model != expected_model)
-                            )
-                            if mismatched:
-                                raise RuntimeError(
-                                    "confirmed model lock runtime mismatch: "
-                                    f"expected provider={expected_provider or '<unspecified>'} "
-                                    f"model={expected_model or '<unspecified>'}; "
-                                    f"actual provider={actual_provider or '<unknown>'} "
-                                    f"model={actual_model or '<unknown>'}"
-                                )
+                            actual_provider, actual_model = self._confirmed_runtime_identity(
+                                agent, route, requested_runtime)
+                            runtime["provider"] = actual_provider
+                            runtime["model"] = actual_model
                         if requested_runtime:
                             runtime["requested"] = {
                                 "provider": self._clean_runtime_id((requested_runtime or {}).get("provider"), max_len=80),

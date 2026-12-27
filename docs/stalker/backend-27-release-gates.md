@@ -341,3 +341,18 @@ external endpoint or homelab was touched. Do not enable real enrollment until
 an approved established transport/runtime, actual consent, authenticated
 device lifecycle, sender revocation race checks and physical-device delivery
 tests are verified.
+
+### Functional low-resource smoke (synthetic, not the shared homelab)
+
+At the verified f0fb588 source tree, the fully composed, authenticated
+`web/stalker-pwa/bridge_check.py --workspace --http-only` ran with process
+affinity restricted to two CPUs and a 4 GiB virtual-address-space limit.
+A fresh temporary profile started the native Hermes HTTP adapter, Stalker
+edge and deterministic local provider in one Python process, returned a
+verified first response through AIAgent, fetched the saved transcript, and
+proved an idempotent retry did not make a second model call. One measured
+run: 4.88 s including initialization and shutdown, 4.04 s user CPU, 0.71 s
+system CPU, 149.7 MiB peak child RSS (Linux getrusage). This is one smoke
+sample, not typical latency or an appliance capacity guarantee: no browser,
+paid model, physical phone, production history, other resident services,
+real reboot, cgroup memory limit or real provider latency was included.

@@ -34,7 +34,7 @@ def test_combined_routes_capabilities_scoped_listing_readonly_recall(setup_db, r
             root = "/api/stalker/sessions/"
             cap = await client.get(root+source+"/context-capabilities")
             assert cap.status == 200
-            assert await cap.json() == {"textFiles": True, "fileSummary":True,
+            assert await cap.json() == {"textFiles": True, "fileSummary":True, "pdfSummary":True,
                 "recall":False, "shareWithAgent":recall, "python":False, "webSearch":False,"pdf":False}
             assert (await client.get(root+ids["foreign"]+"/context-capabilities")).status == 404
             upload = await client.post(root+source+"/files", data=b"Text to analyze",

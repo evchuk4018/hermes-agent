@@ -45,7 +45,7 @@ def _capabilities(history, recall_enabled):
         except Missing:
             raise web.HTTPNotFound() from None
         return web.json_response({
-            "textFiles": True, "fileSummary": True,
+            "textFiles": True, "fileSummary": True, "pdfSummary": True,
             "recall": recall_enabled and thread["mode"] == "agent",
             "shareWithAgent": recall_enabled and thread["mode"] == "chat",
             "python": False, "webSearch": False, "pdf": False,

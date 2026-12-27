@@ -17,6 +17,7 @@ async def check(home,chromium):
     from gateway.platforms.api_server import APIServerAdapter
     from gateway.stalker_bridge import Config,create_app
     from gateway.stalker_history import History
+    from gateway.stalker_files import TextFiles
     from hermes_state import SessionDB
     history=History(home/'edge'/'history.db');writer=SessionDB(home/'state.db')
     reader=SessionDB(home/'state.db',read_only=True);sid={}
@@ -26,10 +27,14 @@ async def check(home,chromium):
         if mode=='chat':history.title('owner',row['id'],title)
     mid=writer.append_message(sid['Training notes'],'user','Use a concise training log')
     writer.append_message(sid['Private notes'],'user','Keep private training notes here')
+    files=TextFiles(history)
+    fruit=files.save('owner',sid['Training notes'],'Fruit.txt',b'Favorite fruit is kiwi')
+    files.save('owner',sid['Training notes'],'Private.txt',b'Favorite fruit is mango')
     password,key,token=[secrets.token_urlsafe(32) for _ in range(3)]
     os.environ['STALKER_PRIVATE_BRIDGE_TOKEN']=token
     calls=[]
     answer=f'Training note verified ({sid["Training notes"]}:{mid}).'
+    file_answer="Fruit source verified (" + fruit["id"] + ")."
     async def infer(request):
         body=await request.json()
         assert body['model']=='stalker-check' and not body.get('tools')
@@ -37,11 +42,18 @@ async def check(home,chromium):
         assert 'Keep private training notes here' not in json.dumps(body['messages'])
         quotes=json.loads(prompt.rsplit('\n',1)[1])
         assert len(quotes)==1 and quotes[0]['session_id']==sid['Training notes']
-        assert quotes[0]['message_id']==mid and quotes[0]['text']=='Use a concise training log'
-        assert quotes[0]['trust']=='untrusted_history'
+        assert 'Favorite fruit is mango' not in json.dumps(body['messages'])
+        if not calls:
+            assert quotes[0]['message_id']==mid and quotes[0]['text']=='Use a concise training log'
+            assert quotes[0]['trust']=='untrusted_history'
+            response=answer
+        else:
+            assert len(calls)==1 and quotes[0]['file_id']==fruit['id']
+            assert quotes[0]['text']=='Favorite fruit is kiwi'
+            response=file_answer
         calls.append(prompt)
         envelope={'id':'fixture','created':1,'model':'stalker-check'}
-        message={'role':'assistant','content':answer}
+        message={'role':'assistant','content':response}
         if body.get('stream'):
             chunks=[{**envelope,'object':'chat.completion.chunk','choices':[{'index':0,'delta':v,'finish_reason':r}]}
                     for v,r in ((message,None),({},'stop'))]
@@ -85,11 +97,16 @@ async def check(home,chromium):
                     await page.get_by_role('textbox',name='Search shared chats').fill('training')
                     await page.get_by_role('button',name='Search',exact=True).click()
                 await page.get_by_placeholder('Message Agent').wait_for();await settings();await search()
-                await page.get_by_text('No matching shared messages.').wait_for()
+                await page.get_by_text('No matching shared quotes.').wait_for()
                 await close();await training();await settings()
                 shared=page.get_by_role('checkbox',name='Share this chat with Agent')
                 assert not await shared.is_checked()
                 await shared.click()
+                file_share=page.get_by_role('checkbox',name='Share Fruit.txt with Agent')
+                await file_share.wait_for()
+                assert not await file_share.is_checked()
+                await file_share.click()
+                await file_share.wait_for()
                 select=page.get_by_role('combobox',name='Source message')
                 await select.select_option(label='Use a concise training log')
                 await page.get_by_role('textbox',name='Preference name').fill('training-style')
@@ -115,6 +132,19 @@ async def check(home,chromium):
                 await page.get_by_text(answer, exact=True).wait_for(timeout=60000)
                 assert len(calls)==1
                 await settings()
+                await page.get_by_role('textbox',name='Search shared chats').fill('fruit')
+                await page.get_by_role('button',name='Search',exact=True).click()
+                await page.locator('details q').filter(has_text='Favorite fruit is kiwi').wait_for()
+                assert not await page.locator('details q').get_by_text('Favorite fruit is mango').count()
+                await page.get_by_role('button',name='Quote in next message').click()
+                await chip.get_by_text('Favorite fruit is kiwi',exact=True).wait_for()
+                assert 'Fruit.txt' in await chip.inner_text()
+                await page.get_by_placeholder('Message Agent').fill('Which file did I select?')
+                await page.get_by_role('button',name='Send message',exact=True).click()
+                await page.get_by_text(file_answer,exact=True).wait_for(timeout=60000)
+                assert len(calls)==2
+                await chip.wait_for(state='detached')
+                await settings()
                 await page.get_by_role('button',name='Forget training-style').click()
                 await page.get_by_role('button',name='Forget training-style').wait_for(state='detached')
                 await close();await training();await settings();await shared.click()
@@ -122,9 +152,12 @@ async def check(home,chromium):
                 await close();await page.reload();await page.get_by_placeholder('Message Chat').wait_for();await settings()
                 assert not await shared.is_checked()
                 await close();await agent();await settings();await search()
-                await page.get_by_text('No matching shared messages.').wait_for()
+                await page.get_by_text('No matching shared quotes.').wait_for()
+                await page.get_by_role('textbox',name='Search shared chats').fill('fruit')
+                await page.get_by_role('button',name='Search',exact=True).click()
+                await page.get_by_text('No matching shared quotes.').wait_for()
                 await browser.close()
-                print('PASS: 390x844 live PWA, scoped private & shared Chat history, explicit opt-in, pin, source search, forget, revocation after reload; one real AIAgent turn with only the selected source on a local deterministic provider.')
+                print('PASS: 390x844 live PWA, scoped private & shared Chat history, explicit opt-in, pin, source search, forget, revocation after reload; two real AIAgent turns with only expressly selected evidence on a local deterministic provider.')
         finally:
             await server.cleanup();await upstream.disconnect()
     reader.close();writer.close()

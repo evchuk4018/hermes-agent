@@ -159,3 +159,10 @@ Only an independently verified scoped operator adapter can replace the
 disabled route. PDFs require separately reviewed bounded parser/render support.
 Neither Docker/bubblewrap nor these fixtures were executed in this development
 environment.
+
+
+Capability response distinguishes deterministic safe summary exports
+(`pdfSummary: true`) from general PDF input/coding-worker support
+(`pdf: false`, `python: false`). Scoped, separately consented small text
+attachment recall is documented in Backend #23; it cannot parse PDF,
+execute code or create an ambient file-read grant.

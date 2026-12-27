@@ -17,7 +17,8 @@ def controls(context,owner,sid):
             choices=[{'messageId':r['id'],'text':r['content']} for r in rows if r['role']=='user' and
                      len(r['content'].encode())<=512 and _safe(r['content'])]
             names=[dict(r) for r in db.execute('SELECT name,message_id AS messageId FROM stalker_preference_refs WHERE owner=? AND thread=? ORDER BY name',(owner,sid))]
-            return {'mode':'chat','shared':True,'pins':names,'choices':choices}
+            return {'mode':'chat','shared':True,'pins':names,'choices':choices,
+                    'files':context.file_choices(db,owner,sid)}
         names=[r[0] for r in db.execute('SELECT name FROM stalker_preference_refs WHERE owner=? ORDER BY name',(owner,))]
         pins=[]
         for name in names:

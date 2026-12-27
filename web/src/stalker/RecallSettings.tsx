@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Thread} from './live-sessions'
 
-interface Source {source_title?:string;session_id:string; message_id:number; revision:string; text:string}
+type Source = {source_title?:string;session_id:string;revision:string;text:string} &
+  ({message_id:number;file_id?:never;source_name?:never}|{file_id:string;source_name:string;message_id?:never})
 export type SelectedQuote=Source&{agentId:string;query:string;title:string}
 interface Pin {name:string;messageId:number;text?:string;title?:string}
-interface Controls {shared?:boolean;choices?:{messageId:number;text:string}[];pins:Pin[]}
+interface Controls {shared?:boolean;choices?:{messageId:number;text:string}[];pins:Pin[];files?:{fileId:string;name:string;shared:boolean}[]}
 
 async function call<T>(sid:string,op:string,method='GET',body?:unknown):Promise<T>{
   const r=await fetch('/api/stalker/sessions/'+encodeURIComponent(sid)+'/'+op,{credentials:'same-origin',cache:'no-store',redirect:'error',method,
@@ -57,6 +58,11 @@ export function RecallSettings({thread,onQuote}:{thread:Thread;onQuote:(q:Select
           void doAction(async()=>{await call(id,'share-with-agent','PUT',{enabled});setMid('');setName('')})
         }}/></label>
       {controls.shared&&<small>Sent quotes stay in Agent history.{!!controls.pins.length&&' Turning off sharing also removes '+controls.pins.length+' saved '+(controls.pins.length===1?'preference.':'preferences.')}</small>}
+      {controls.shared&&controls.files?.map(file=><label key={file.fileId} className="stalker-provider-row">Share {file.name} with Agent
+        <input type="checkbox" checked={file.shared} disabled={busy} onChange={e=>{
+          const enabled=e.target.checked
+          void doAction(async()=>{await call(id,'files/'+encodeURIComponent(file.fileId)+'/share-with-agent','PUT',{enabled})})
+        }}/></label>)}
       {controls.shared&&!!controls.choices?.length&&<form onSubmit={e=>{e.preventDefault();void doAction(async()=>{
         await call(id,'preference/'+encodeURIComponent(name),'PUT',{messageId:Number(mid)});setName('');setMid('')
       })}}>
@@ -73,8 +79,8 @@ export function RecallSettings({thread,onQuote}:{thread:Thread;onQuote:(q:Select
       <form onSubmit={e=>{e.preventDefault();void search()}}><label className="stalker-provider-row">Shared chats
         <input aria-label="Search shared chats" placeholder="Find a quote" value={query} maxLength={96} onChange={e=>{setQuery(e.target.value);setSearched(false);setHits([])}}/></label>
         <button disabled={busy||!query.trim()}>Search</button></form>
-      {searched&&!hits.length&&<small>No matching shared messages.</small>}
-      {hits.map(hit=><div key={hit.session_id+':'+hit.message_id}><q>{hit.text}</q> <small>{hit.source_title||'Shared chat'} · message {hit.message_id}</small>{hit.revision&&<button
+      {searched&&!hits.length&&<small>No matching shared quotes.</small>}
+      {hits.map(hit=><div key={hit.session_id+':'+(hit.file_id??hit.message_id)}><q>{hit.text}</q> <small>{hit.source_title||'Shared chat'} · {hit.file_id?hit.source_name:'message '+hit.message_id}</small>{hit.revision&&<button
         onClick={()=>onQuote({...hit,agentId:id,query,title:hit.source_title||'Shared chat'})} disabled={busy}>Quote in next message</button>}</div>)}
     </>}
     {error&&<small role="alert">{error}</small>}

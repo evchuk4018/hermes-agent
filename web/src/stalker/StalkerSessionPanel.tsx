@@ -117,9 +117,9 @@ export function StalkerSessionPanel({thread,quote,clearQuote,onFocus,onActivity,
     // Reuse this ID after ambiguous transport failure; never blindly POST on mount/reconnect.
     const prior=readLocal(sid+':receipt'),priorText=readLocal(sid+':pending-text')
     if(prior&&priorText!==text){setError('Check the previous send before changing it.');return}
-    const recall=quote&&mode==='agent'&&quote.agentId===sid?{query:quote.query,quotes:[{session_id:quote.session_id,message_id:quote.message_id,
+    const recall=quote&&mode==='agent'&&quote.agentId===sid?{query:quote.query,quotes:[{session_id:quote.session_id,...(quote.file_id?{file_id:quote.file_id}:{message_id:quote.message_id}),
       revision:quote.revision,text:quote.text}]}:undefined
-    const quoteKey=quote?JSON.stringify([quote.session_id,quote.message_id,quote.revision,quote.query]):''
+    const quoteKey=quote?JSON.stringify([quote.session_id,quote.file_id??quote.message_id,quote.revision,quote.query]):''
     if(prior&&readLocal(sid+':pending-quote')!==quoteKey){setError('Check the prior send before changing its quote.');return}
     const requestId=prior||crypto.randomUUID()
     try{
@@ -162,7 +162,7 @@ export function StalkerSessionPanel({thread,quote,clearQuote,onFocus,onActivity,
     </div></div></div>
     {notice&&<div className="stalker-error" role="alert">{notice} <button className="stalker-text-button" onClick={()=>setGeneration(n=>n+1)}>Refresh</button></div>}
     {quote&&mode==='agent'&&<div className="stalker-attachments" aria-label="Quoted for next Agent message">
-      <span className="stalker-attachment-chip"><q>{quote.text}</q> <small>{quote.title} · {quote.message_id}</small> <button type="button" onClick={clearQuote} aria-label="Remove quote">×</button></span>
+      <span className="stalker-attachment-chip"><q>{quote.text}</q> <small>{quote.title} · {quote.file_id?quote.source_name:quote.message_id}</small> <button type="button" onClick={clearQuote} aria-label="Remove quote">×</button></span>
     </div>}
     <ConnectionNotice/>
     {ready&&<StalkerComposer sendDisabled={connection?.state==='disconnected'} onAttach={store.attach} active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}

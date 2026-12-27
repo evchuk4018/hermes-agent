@@ -54,6 +54,13 @@ def recall_routes(context):
         await call(context.share, owner, sid, value["enabled"])
         return web.Response(status=204, headers=headers)
 
+    @routes.put(root + "/files/{fid}/share-with-agent")
+    async def share_file(req):
+        owner, sid = principal(req)
+        value = await fields(req, ["enabled"])
+        await call(context.share_file, owner, sid, req.match_info["fid"], value["enabled"])
+        return web.Response(status=204, headers=headers)
+
     @routes.post(root + "/recall")
     async def search(req):
         owner, sid = principal(req)

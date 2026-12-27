@@ -98,3 +98,40 @@ which includes the real source IDs. Tampered/foreign/mode/revoked selection
 and duplicate-ID mutation are rejected, regular sends do not add fresh
 cross-chat context, and late revocation before dispatch prevents native send.
 This is not a live real-provider/real-account citation-quality benchmark.
+
+## Explicit text attachment recall
+
+A shared Chat does **not** grant access to its attachments by default. The
+same owner memory settings list eligible small UTF-8 uploads and expose a
+separate per-file opt-in checkbox. PUT
+`/api/stalker/sessions/{sid}/files/{fid}/share-with-agent` with
+`{"enabled":true}` grants only that exact owned Chat/file binding; false
+revokes it. The shared Chat grant and unexpired immutable file are both
+required. Up to eight separately shared uploads per owner, each no more
+than 4 KiB; no generated PDFs, archived/hidden/deleted source sessions,
+other sessions, arbitrary paths, or unsafe secret/injection content.
+Grant revision binds the actual bytes. Shared-file metadata uses the existing
+file store; no copied file bodies or separate filesystem.
+
+An explicit Agent search can now return file excerpts labeled
+`untrusted_attachment`, with exact `session_id`, `file_id`, `source_name`,
+revision SHA-256 and readable source title. The existing quote chooser
+lets the owner select or remove an individual excerpt. The normal Agent
+send uses the same reviewed recall shape; its quote reference uses
+`file_id` instead of `message_id`. Native admission recomputes the bounded
+preview and rechecks exact text, revision, ownership, both grants, expiry
+and active source at reservation and immediately before dispatch. The model
+sees only the explicitly selected quote and identifiers as historical
+untrusted data, not complete files or file tools; normal sends do not
+perform file retrieval. File sharing alone never sends content. Disabling
+the Chat grant cascades to file grants; deleting/expiring the file also
+makes it inaccessible. Previously authorized excerpts already sent in a
+conversation remain historical, like message recall.
+
+Synthetic tests use the actual SessionDB/History/file store and native
+Hermes HTTP provider seam. They assert no private/unselected file text,
+source-ID citation, malformed/tampered/unsafe/oversized/PDF/revision/expiry
+denial and revocation. Existing 390x844 Chromium memory settings rehearsal
+now shares one attachment, selects the matching file quote in the existing
+chip, verifies another file stays private, and verifies revocation/reload.
+No actual account file or provider call was involved in the browser test.

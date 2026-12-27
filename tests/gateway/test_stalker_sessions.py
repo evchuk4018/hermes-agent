@@ -340,3 +340,41 @@ async def test_recall_revocation_after_reservation_before_dispatch(tmp_path):
     await asyncio.gather(*engine.tasks.values())
     assert checks==[True,True]
     assert engine.runs.get('a',row['id'])['status']=='failed'
+
+
+@pytest.mark.asyncio
+async def test_native_agent_answer_uses_only_selected_shared_text_attachment(tmp_path):
+    import json
+    seen=[]
+    async def generate(adapter,db,kw):
+        sid,prompt=kw["session_id"],kw["user_message"]
+        seen.append(prompt)
+        quotes=json.loads(prompt.rsplit("\n",1)[1])
+        q,=quotes
+        assert q["trust"]=="untrusted_attachment" and q["source_name"]=="Notes.txt"
+        result="Kiwi (source "+q["session_id"]+":"+q["file_id"]+")"
+        db.append_message(sid,"user",prompt);db.append_message(sid,"assistant",result)
+        return {"session_id":sid,"final_response":result,
+                "runtime":{"provider":"nous","model":"test/local","model_lock":"confirmed"}},{}
+    async with pair(tmp_path,generate,recall_enabled=True) as (cli,engine,db):
+        agent,source=await create(cli,'agent'),await create(cli)
+        base='/api/stalker/sessions/'
+        file_api=base+source+'/files'
+        headers={'X-Stalker-Filename':'Notes.txt','Content-Type':'text/plain'}
+        file=await body(await cli.post(file_api,headers=headers,data=b"Favorite fruit is kiwi"),201)
+        await body(await cli.post(file_api,headers={**headers,'X-Stalker-Filename':'Private.txt'},
+                                  data=b"Favorite fruit is mango"),201)
+        assert (await cli.put(base+source+'/share-with-agent',json={'enabled':True})).status==204
+        preview=base+agent+'/recall'
+        assert (await body(await cli.post(preview,json={'query':'fruit'})))['quotes']==[]
+        assert (await cli.put(file_api+'/'+file['id']+'/share-with-agent',json={'enabled':True})).status==204
+        q,=(await body(await cli.post(preview,json={'query':'fruit'})))['quotes']
+        quote={k:q[k] for k in ("session_id","file_id","revision","text")}
+        payload={'requestId':'file-recall-1','text':'What fruit?','recall':{'query':'fruit','quotes':[quote]}}
+        run=await body(await cli.post(base+agent+'/runs',json=payload),202)
+        finished=await state(cli,run['id'],lambda row:row['status'] in ('completed','failed'))
+        assert finished['text']==f"Kiwi (source {source}:{file['id']})"
+        assert len(seen)==1 and 'mango' not in seen[0]
+        assert (await cli.put(file_api+'/'+file['id']+'/share-with-agent',json={'enabled':False})).status==204
+        assert (await cli.post(base+agent+'/runs',json={**payload,'requestId':'file-recall-2'})).status==404
+        assert len(seen)==1

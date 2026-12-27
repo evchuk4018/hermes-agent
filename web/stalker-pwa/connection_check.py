@@ -75,10 +75,12 @@ async def check(chrome, captures):
                 await page.screenshot(path=str(captures / "28-connected.png"))
             await draft.fill("Retain this draft")
             await draft.blur()
-            # Browser network loss is a definitive signal. Do not issue a model run.
+            # Browser network loss suspends sends. An explicit retry may probe but never sends.
             await context.set_offline(True)
             await expect(notice).to_be_visible()
-            await expect(retry).to_be_disabled()
+            await expect(retry).to_be_enabled()
+            await retry.click()
+            await expect(notice).to_be_visible()
             await expect(draft).to_have_value("Retain this draft")
             await expect(page.get_by_role("button", name="Send message")).to_be_disabled()
             if captures:

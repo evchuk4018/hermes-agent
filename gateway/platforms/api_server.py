@@ -4840,6 +4840,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     requested_runtime=runtime_request.get("requested") or {},
                     route_source=runtime_request.get("route_source") or "global",
                     confirmed_runtime_lock=lock_active,
+                    **({"stalker_private_scope": private_scope} if private_scope is not None else {}),
                     **agent_overrides,
                 )
                 # A stopped/failed turn can return a structured result without
@@ -7219,6 +7220,7 @@ class APIServerAdapter(BasePlatformAdapter):
         requested_runtime: Optional[Dict[str, Any]] = None,
         route_source: str = "global",
         confirmed_runtime_lock: bool = False,
+        stalker_private_scope=None,
     ) -> tuple:
         """
         Create an agent and run a conversation in a thread executor.
@@ -7293,6 +7295,16 @@ class APIServerAdapter(BasePlatformAdapter):
                     )
                     if confirmed_runtime_lock:
                         self._confirmed_runtime_identity(agent, route, requested_runtime)
+                    if stalker_private_scope is not None:
+                        # Bind only a scope that came from the authenticated native
+                        # admission path, never model arguments or browser input.
+                        if stalker_private_scope.session_id != session_id:
+                            raise ValueError("Stalker private session mismatch")
+                        agent._stalker_private_scope = stalker_private_scope
+                        # Native remote dispatch is not enabled until an exact
+                        # per-action remote decision/claim route is wired.
+                        agent.tools = []
+                        agent.valid_tool_names = set()
                     if agent_ref is not None:
                         agent_ref[0] = agent
                     if active_run_id:

@@ -57,6 +57,7 @@ async def test_native_session_stream_rejects_wrong_admission_before_model(tmp_pa
     calls = []
 
     async def fake_run(**kwargs):
+        assert kwargs["stalker_private_scope"] == S
         calls.append(kwargs["active_run_id"])
         return {"final_response": "local fixture", "session_id": S.session_id,
                 "messages": []}, {}
@@ -85,3 +86,21 @@ async def test_native_session_stream_rejects_wrong_admission_before_model(tmp_pa
             assert len(calls) == 1
     finally:
         db.close()
+
+
+def test_private_runtime_tool_dispatch_fails_closed_before_handlers():
+    from types import SimpleNamespace
+    from run_agent import AIAgent
+
+    def must_not_execute(*args, **kwargs):
+        pytest.fail("Private run reached an unguarded tool handler")
+
+    agent = SimpleNamespace(_stalker_private_scope=S,
+                            _execute_tool_calls_sequential=must_not_execute,
+                            _execute_tool_calls_concurrent=must_not_execute)
+    calls = [SimpleNamespace(id="call-1", function=SimpleNamespace(name="todo", arguments="{}")),
+             SimpleNamespace(id="call-2", function=SimpleNamespace(name="terminal", arguments="{}"))]
+    messages = []
+    AIAgent._execute_tool_calls(agent, SimpleNamespace(tool_calls=calls), messages, "fixture")
+    assert [message["tool_call_id"] for message in messages] == ["call-1", "call-2"]
+    assert all("private Stalker tool policy" in message["content"] for message in messages)

@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react'
+import {ActivityLayer} from './StalkerActivity'
 import {StalkerBottomNav} from './StalkerBottomNav'
 import {StalkerChatDrawer} from './StalkerChatDrawer'
 import {useRouteSelection} from './provider-settings'
@@ -58,7 +59,7 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
   useEffect(()=>{window.addEventListener('focus',reload);window.addEventListener('online',reload)
     return()=>{window.removeEventListener('focus',reload);window.removeEventListener('online',reload)}},[reload])
   const shown=activeTab==='agent'?agent:chat
-  return <StalkerChatDrawer enabled activeTab={activeTab} onSelectTab={onTab} onSettings={onSettings}
+  return <ActivityLayer key={agent?.id??'unbound'} active={activeTab==='agent'} liveSession={agent?.id??''}><StalkerChatDrawer enabled activeTab={activeTab} onSelectTab={onTab} onSettings={onSettings}
     threads={rows.map(r=>({id:r.id,title:r.title,preview:'',searchable:'',pinned:false}))}
     selected={chat?.id??''} onQuery={setQuery}
     onSelect={id=>{const r=rows.find(x=>x.id===id);if(r){select(r);onTab('chat')}}}
@@ -73,5 +74,5 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
       {error&&<div className="stalker-error" role="alert">{error} <button className="stalker-text-button" onClick={reload}>Reconnect</button></div>}
     </div>
     <StalkerBottomNav activeTab={activeTab} onSelect={onTab} suppressed={suppressed}/>
-  </StalkerChatDrawer>
+  </StalkerChatDrawer></ActivityLayer>
 }

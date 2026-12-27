@@ -142,7 +142,7 @@ export const StalkerMessageFeed = memo(function StalkerMessageFeed({
       data-testid={`stalker-message-feed-${threadId}`}
       data-thread-id={threadId}
       role="log"
-      aria-label={`${label} demo messages`}
+      aria-label={`${label}${threadId.startsWith("stalker_") ? "" : " demo"} messages`}
     >
       {messages.map(message => (
         <Message key={message.id} message={message} threadId={threadId} onChoose={onChoose} />
@@ -301,7 +301,7 @@ const Message = memo(function Message({
           }}
         />
       )}
-      {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
+      {(threadId === "fixture-agent" || message.id.startsWith("stalker-notice-")) && message.taskId && <TaskReference id={message.taskId} />}
       {showFooter && (
         <div className="stalker-message-footer">
           {message.status === "stopped" && (

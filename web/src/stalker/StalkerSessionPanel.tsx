@@ -1,4 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {StalkerLiveFiles,useSessionFiles} from './StalkerLiveFiles'
+import {agentNotices} from './live-activity'
 import {StalkerComposer} from './StalkerComposer'
 import {StalkerMessageFeed} from './StalkerMessageFeed'
 import {accept,activeRun,api,history,project,readLocal,writeLocal,type Snapshot,type Thread} from './live-sessions'
@@ -7,6 +9,24 @@ import type {StalkerMessage,StalkerModelOption} from './types'
 interface Props {thread:Thread; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void; onRouteAccepted?:()=>void}
 export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,models,onModelSelect,onRouteAccepted}:Props){
   const {id:sid,mode}=thread
+  const store=useSessionFiles(sid)
+  const [notices,setNotices]=useState<StalkerMessage[]>([])
+  useEffect(()=>{
+    if(mode!=='agent')return
+    const abort=new AbortController();let cursor=0,fetching=false
+    const load=async()=>{
+      if(fetching||document.hidden)return
+      fetching=true
+      try{const page=await agentNotices(sid,abort.signal,cursor)
+        if(!abort.signal.aborted&&page.messages.length){cursor=page.next
+          setNotices(prev=>{const ids=new Set(prev.map(m=>m.id));return [...prev,...page.messages.filter(m=>!ids.has(m.id))]})}
+      }catch{/* Activity itself exposes availability when opened. */}
+      finally{fetching=false}
+    }
+    void load();const timer=window.setInterval(load,5000)
+    window.addEventListener('focus',load)
+    return()=>{abort.abort();clearInterval(timer);window.removeEventListener('focus',load)}
+  },[sid,mode])
   const [messages,setMessages]=useState<StalkerMessage[]>([])
   const [run,setRun]=useState<Snapshot>()
   const [draft,setDraft]=useState(()=>readLocal(sid+':draft'))
@@ -63,9 +83,28 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
   useLayoutEffect(()=>{
     const el=node.current
     if(!el||!ready)return
-    if(!scrollRestored.current){const pos=readLocal(sid+':scroll');el.scrollTop=pos?Number(pos):el.scrollHeight;scrollRestored.current=true}
+    if(!scrollRestored.current){const pos=readLocal(sid+':scroll')
+      const anchor=thread.readId?el.querySelector<HTMLElement>('[data-message-id="'+String(thread.readId)+'"]'):null
+      if(pos)el.scrollTop=Number(pos);else if(anchor){el.scrollTop+=anchor.getBoundingClientRect().top-el.getBoundingClientRect().top;follow.current=false}
+      else el.scrollTop=el.scrollHeight;scrollRestored.current=true}
     if(follow.current)el.scrollTop=el.scrollHeight
-  },[messages,run,ready,sid])
+  },[messages,run,ready,sid,thread.readId])
+  const readAt=useRef(thread.readId??0)
+  useEffect(()=>{
+    const root=node.current;if(!root||!ready||!window.IntersectionObserver)return
+    let max=readAt.current,timer=0
+    const observer=new IntersectionObserver(entries=>{
+      if(document.hidden)return
+      for(const entry of entries){const id=(entry.target as HTMLElement).dataset.messageId
+        if(entry.isIntersecting&&id&&/^\d+$/.test(id))max=Math.max(max,Number(id))}
+      if(max>readAt.current&&!timer){timer=window.setTimeout(()=>{
+        timer=0;const cursor=max
+        void api('/sessions/'+sid+'/read','PATCH',{messageId:cursor}).then(()=>{readAt.current=Math.max(readAt.current,cursor)},()=>{})
+      },300)}
+    },{root,threshold:.25})
+    for(const e of root.querySelectorAll('[data-message-id]'))observer.observe(e)
+    return()=>{observer.disconnect();clearTimeout(timer)}
+  },[ready,sid,messages,run?.status])
   async function send(text:string){
     if(issued.current||!ready||!text.trim()||(active.current&&(activeRun(active.current)||active.current.status==='uncertain')))return
     if(text.length>8192){setError('Use 8,192 characters or fewer.');return}
@@ -91,22 +130,24 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       if(alive.current&&active.current?.id===r.id)assign(accept(active.current,next,sid))}
     catch{if(alive.current)setError('Stop not confirmed. Check status before retrying.')}
   }
-  const notice=error||(run?.status==='uncertain'?'Delivery unconfirmed. Check this conversation before retrying.':
+  const notice=error||store.error||(run?.status==='uncertain'?'Delivery unconfirmed. Check this conversation before retrying.':
     run?.status==='interrupted'?'Run interrupted. Check the saved reply before retrying.':run?.status==='failed'?'Reply failed.':'')
   return <section className="stalker-panel" id={'stalker-panel-'+mode} role="tabpanel" aria-labelledby={'stalker-tab-'+mode}
     data-stalker-panel data-tab={mode} data-active>
     <div className="stalker-panel-scroll-region"><div className="stalker-panel-scroll" ref={node} onScroll={()=>{
       const el=node.current;if(el){follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<20;writeLocal(sid+':scroll',String(el.scrollTop))}
-    }}><div className="stalker-panel-content"><StalkerMessageFeed messages={project(messages,run)} threadId={sid} label={mode==='chat'?'Chat':'Agent'}/>
+    }}><div className="stalker-panel-content"><StalkerMessageFeed messages={[...project(messages,run),...notices]} threadId={sid} label={mode==='chat'?'Chat':'Agent'}/>
       {run?.status==='completed' && run.usage && <small className="stalker-run-usage" aria-label="Last run usage">
         {[run.usage.provider,run.usage.model].filter(Boolean).join(' · ')}
         {run.usage.total_tokens !== null && ' · '+run.usage.total_tokens.toLocaleString()+' tokens'}
         {' · '}{run.usage.cost_status==='included'?'Included':
           run.usage.cost_usd!==null && (run.usage.cost_status==='actual'||run.usage.cost_status==='estimated')
             ?(run.usage.cost_status==='estimated'?'Est. $':'$')+run.usage.cost_usd:'Cost unknown'}
-      </small>}</div></div></div>
+      </small>}
+      <StalkerLiveFiles files={store.files} disabled={store.busy||!!watch} onSummarize={store.summarize} onRemove={store.remove}/>
+    </div></div></div>
     {notice&&<div className="stalker-error" role="alert">{notice} <button className="stalker-text-button" onClick={()=>setGeneration(n=>n+1)}>Refresh</button></div>}
-    {ready&&<StalkerComposer textOnly active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
+    {ready&&<StalkerComposer onAttach={store.attach} active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
       onFocus={()=>onFocus(true)} onBlur={()=>onFocus(false)} status={watch?'generating':sending?'sending':'idle'}
       models={models} selectedModelId={selectedRoute} onModelSelect={onModelSelect} onStop={stop} onSend={({text})=>void send(text)} />}
   </section>

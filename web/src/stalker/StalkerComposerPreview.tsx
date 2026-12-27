@@ -1,5 +1,4 @@
 import { StalkerLiveWorkspace } from './StalkerLiveWorkspace'
-import { Mascot } from './Mascot'
 import { ProviderSettings } from './provider-settings'
 import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
@@ -71,9 +70,7 @@ function HistoryPanel(props: StalkerFixturePanelProps) {
   return props.selectedChat || visited ? <StalkerFixturePanel {...props} /> : null
 }
 
-function LiveLayer({children, active}: {children: ReactNode; active: boolean}) {
-  return <>{children}{active && <><span className="agent-name">Agent</span><Mascot active decorative/></>}</>
-}
+function LiveLayer({children}: {children: ReactNode; active: boolean}) { return <>{children}</> }
 export function StalkerComposerPreview({ children, live = false }: { children?: ReactNode; live?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [preferences, setPreferences] = useState(readPreferences)

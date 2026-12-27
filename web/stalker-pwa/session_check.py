@@ -73,7 +73,12 @@ async def check(home, chrome):
         async def admit(req,thread,route):
             assert thread['owner']==req['owner'] and route is None
             return {'provider':'custom','model':'stalker-check','require_model_lock':True}
-        register(app,History(home/'stalker-state.db'),lambda req:SessionRemote(req.app[HERMES]),admit)
+        from gateway.stalker_extensions import register_context
+        from gateway.stalker_activity_routes import register as register_activity
+        history=History(home/'stalker-state.db')
+        register(app,history,lambda req:SessionRemote(req.app[HERMES]),admit)
+        register_context(app,history)
+        register_activity(app,history)
         for route in shell.router.routes():
             if route.resource.canonical=='/{name}' and route.method=='GET':
                 app.router.add_get('/{name:.*}',route.handler);break

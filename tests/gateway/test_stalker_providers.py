@@ -187,3 +187,56 @@ async def test_discover_persist_and_submit_over_native_session_http(inputs, tmp_
             assert measured["cost_status"] == "unknown"
     finally:
         db.close()
+
+
+@pytest.mark.asyncio
+async def test_provider_settings_api_requires_owner_and_never_accepts_raw_transport(inputs, tmp_path, monkeypatch):
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from gateway.stalker_provider_routes import ProviderRoutes
+    from hermes_cli.config import read_raw_config_readonly
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    paths = {
+        "/v1/capabilities": inputs["capabilities"],
+        "/v1/models": inputs["advertised"],
+        "/api/model/options": inputs["inventory"],
+    }
+
+    class Remote:
+        async def call(self, method, path):
+            assert method == "GET"
+            return paths[path]
+
+    def load(**snapshot):
+        config = read_raw_config_readonly()
+        return RouteCatalog(**(inputs | snapshot | {"defaults": config.get("stalker", {}).get("route_defaults", inputs["defaults"])}))
+
+    @web.middleware
+    async def auth(req, handler):
+        if req.headers.get("Authorization") == "test-owner":
+            req["owner"] = "owner"
+        return await handler(req)
+
+    app = web.Application(middlewares=[auth])
+    routes = ProviderRoutes(lambda _: Remote(), load=load)
+    routes.register(app)
+    async with TestClient(TestServer(app)) as cli:
+        assert (await cli.get("/api/stalker/providers")).status == 401
+        assert (await cli.post("/api/stalker/providers/default", json={"mode": "agent", "routeId": "remote"})).status == 401
+        owner = {"Authorization": "test-owner"}
+        resp = await cli.get("/api/stalker/providers", headers=owner)
+        assert resp.status == 200
+        assert "fake-private" not in await resp.text()
+        for payload in ({"mode":"chat","routeId":"https://example.net"},
+                        {"mode":"chat","routeId":"remote","api_key":"not-accepted"}):
+            bad = await cli.post("/api/stalker/providers/default", headers=owner, json=payload)
+            assert bad.status == 409
+        ok = await cli.post("/api/stalker/providers/default", headers=owner,
+                            json={"mode": "coding", "routeId": "remote"})
+        assert ok.status == 200
+        assert (await ok.json())["defaults"]["coding"] == "remote"
+        assert (await routes.admit({"owner": "owner"}, {"owner":"owner","mode":"coding"}, None))["model"] == "remote"
+        assert (await routes.admit({"owner": "owner"}, {"owner":"owner","mode":"coding"}, "local"))["model"] == "local"
+        with pytest.raises(web.HTTPNotFound):
+            await routes.admit({"owner":"owner"}, {"owner":"foreign","mode":"coding"}, "remote")

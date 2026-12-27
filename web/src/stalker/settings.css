@@ -107,3 +107,6 @@
 @media (prefers-reduced-motion: reduce) {
   .stalker-settings * { transition: none !important; }
 }
+.stalker-provider-heading { margin-top: 14px; border-top: 1px solid #363636; }
+.stalker-provider-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.stalker-provider-row select { min-width: 0; width: 70%; height: 38px; background: #2c2c2c; color: inherit; border: 0; border-radius: 10px; font: inherit; padding: 0 8px; text-overflow: ellipsis; }

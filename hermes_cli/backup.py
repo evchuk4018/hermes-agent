@@ -1299,6 +1299,8 @@ _QUICK_STATE_FILES = (
     "auth.json",
     "cron/jobs.json",
     "cron/executions.db",
+    "stalker/activity.db",               # opt-in Agent reminder intents, projection and inbox
+    "scripts/stalker-reminder-v1.py",    # fixed no-model cron sentinel
     "gateway_state.json",
     "channel_directory.json",
     "channel_aliases.json",

@@ -1485,6 +1485,14 @@ class APIServerAdapter(BasePlatformAdapter):
             raw_port = os.getenv("API_SERVER_PORT", str(DEFAULT_PORT))
         self._port: int = _coerce_port(raw_port, DEFAULT_PORT)
         self._api_key: str = extra.get("key", _get_scoped_secret("API_SERVER_KEY", ""))
+        # Explicit isolated-listener opt-in; separate secret stays server-side.
+        self._stalker_private_profile = extra.get("stalker_private_profile")
+        self._stalker_native_todo_enabled = extra.get("stalker_native_todo_enabled") is True
+        self._stalker_native_todo_runs = {}
+        self._stalker_bridge_token = (
+            _get_scoped_secret("STALKER_PRIVATE_BRIDGE_TOKEN", "")
+            if self._stalker_private_profile else ""
+        )
         self._cors_origins: tuple[str, ...] = self._parse_cors_origins(
             extra.get("cors_origins", os.getenv("API_SERVER_CORS_ORIGINS", "")),
         )
@@ -2232,6 +2240,10 @@ class APIServerAdapter(BasePlatformAdapter):
             ("GET", "/v1/runs/{run_id}", self._handle_get_run),
             ("GET", "/v1/runs/{run_id}/events", self._handle_run_events),
             ("POST", "/v1/runs/{run_id}/approval", self._handle_run_approval),
+            ("GET", "/api/stalker-private/sessions/{session_id}/runs/{run_id}/approvals",
+             self._handle_stalker_native_pending),
+            ("POST", "/api/stalker-private/sessions/{session_id}/runs/{run_id}/approvals/{request_id}",
+             self._handle_stalker_native_decision),
             ("POST", "/v1/runs/{run_id}/steer", self._handle_steer_run),
             ("POST", "/v1/runs/{run_id}/stop", self._handle_stop_run),
         ]
@@ -2708,6 +2720,30 @@ class APIServerAdapter(BasePlatformAdapter):
         if text in allowed:
             return "hermes_browser" if text == "browser" else text
         return "api_server"
+
+    def _confirmed_runtime_identity(self, agent, route, requested):
+        """Validate a confirmed route before spending and after execution.
+
+        Named custom providers resolve to the transport class "custom". Only
+        Hermes's exact saved-endpoint lookup can restore the named identity;
+        never infer it from a model name, global defaults or a requested slug.
+        """
+        expected_provider = self._clean_runtime_id(
+            (route or {}).get("provider") or (requested or {}).get("provider"), max_len=80)
+        expected_model = self._clean_runtime_id(
+            (route or {}).get("model") or (requested or {}).get("model"))
+        actual_provider = self._clean_runtime_id(getattr(agent, "provider", ""), max_len=80)
+        actual_model = self._clean_runtime_id(getattr(agent, "model", ""))
+        if actual_provider == "custom" and expected_provider.startswith("custom:"):
+            from hermes_cli.runtime_provider import find_custom_provider_identity
+            base_url = getattr(agent, "base_url", "")
+            identity = find_custom_provider_identity(base_url) if isinstance(base_url, str) else None
+            if identity:
+                actual_provider = identity
+        if ((expected_provider and actual_provider != expected_provider)
+                or (expected_model and actual_model != expected_model)):
+            raise RuntimeError("confirmed model lock runtime mismatch")
+        return actual_provider, actual_model
 
     def _session_model_override_for(self, session_key: Optional[str]) -> Optional[Dict[str, Any]]:
         """Return the gateway's session ``/model`` override for *session_key*, if any.
@@ -3320,6 +3356,8 @@ class APIServerAdapter(BasePlatformAdapter):
                 "model_options": True,
                 "session_chat": True,
                 "session_chat_streaming": True,
+                "stalker_private_admission": self._stalker_admission_available(),
+                "stalker_native_todo": self._stalker_todo_available(),
                 "session_fork": True,
                 "session_model_lock": True,
                 "admin_config_rw": False,
@@ -4066,7 +4104,7 @@ class APIServerAdapter(BasePlatformAdapter):
         if auth_err:
             return auth_err
 
-        try:
+        def _inventory():
             from hermes_cli.config import load_config
             from hermes_cli.tools_config import (
                 _get_effective_configurable_toolsets,
@@ -4098,6 +4136,12 @@ class APIServerAdapter(BasePlatformAdapter):
                     "configured": _toolset_has_keys(name, config, features=features),
                     "tools": tools,
                 })
+            return data
+
+        try:
+            # Plugin discovery and credential-presence checks may block for seconds.
+            # Do not starve health probes, approvals, stop, or browser event streams.
+            data = await asyncio.to_thread(_inventory)
         except Exception:
             logger.exception("GET /v1/toolsets failed")
             return web.json_response(
@@ -4638,6 +4682,60 @@ class APIServerAdapter(BasePlatformAdapter):
             headers=headers,
         )
 
+    def _stalker_admission_available(self):
+        from gateway.stalker_native_admission import configured
+        return bool(
+            self._stalker_private_profile
+            and self._stalker_private_profile == (_api_request_profile.get() or "default")
+            and configured(self._stalker_bridge_token, self._expected_api_key(), self._host)
+        )
+
+    def _stalker_todo_available(self):
+        return self._stalker_native_todo_enabled and self._stalker_admission_available()
+
+    def _stalker_native_approval_run(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied, parse_scope
+        if not self._stalker_todo_available() or self._check_auth(request) is not None:
+            raise AdmissionDenied()
+        scope = parse_scope(request.headers, self._stalker_bridge_token,
+                            request.match_info["session_id"])
+        run = self._stalker_native_todo_runs.get(request.match_info["run_id"])
+        if (run is None or not run.live or run.bound_scope != scope or
+                not run.admission.resolve(scope, run.upstream)):
+            raise AdmissionDenied()
+        return run
+
+    async def _handle_stalker_native_pending(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied
+        try:
+            run = self._stalker_native_approval_run(request)
+        except AdmissionDenied:
+            return web.json_response(_openai_error("Private approval denied"), status=403)
+        return web.json_response({"approvals": run.guard.pending(run.bound_scope)})
+
+    async def _handle_stalker_native_decision(self, request):
+        from gateway.stalker_native_admission import AdmissionDenied
+        from gateway.stalker_tool_guard import Refused
+        try:
+            run = self._stalker_native_approval_run(request)
+        except AdmissionDenied:
+            return web.json_response(_openai_error("Private approval denied"), status=403)
+        try:
+            body = await request.json()
+            rid = request.match_info["request_id"]
+            if (not re.fullmatch(r"[a-f0-9]{32}", rid) or not isinstance(body, dict)
+                    or set(body) != {"choice"} or body["choice"] not in ("once", "deny")):
+                raise ValueError()
+        except (ValueError, TypeError, RecursionError):
+            return web.json_response(_openai_error("Invalid private approval decision"), status=400)
+        try:
+            accepted = run.guard.decide(run.bound_scope, rid, body["choice"])
+        except Refused:
+            accepted = False
+        if not accepted:
+            return web.json_response(_openai_error("Private approval not pending"), status=409)
+        return web.json_response({"accepted": True})
+
     @_admit_api_agent_request
     async def _handle_session_chat_stream(self, request: "web.Request") -> "web.StreamResponse":
         """POST /api/sessions/{session_id}/chat/stream — SSE wrapper over _run_agent."""
@@ -4645,9 +4743,27 @@ class APIServerAdapter(BasePlatformAdapter):
         if key_err is not None:
             return key_err
         session_id = request.match_info["session_id"]
+        from gateway.stalker_native_admission import AdmissionDenied, NativeAdmission, parse_scope
+        private_scope = None
+        native_run_id = None
+        admission = None
+        if self._stalker_private_profile or any(
+            h in request.headers for h in ("X-Stalker-Scope", "X-Stalker-Bridge-Token")
+        ):
+            # Don't even look up or mutate a session unless both service
+            # credentials and the private identity assertion are validated.
+            try:
+                if not self._stalker_admission_available() or self._check_auth(request) is not None:
+                    raise AdmissionDenied()
+                private_scope = parse_scope(request.headers, self._stalker_bridge_token, session_id)
+                native_run_id = f"run_{uuid.uuid4().hex}"
+            except AdmissionDenied:
+                return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         session, err = await self._get_existing_session_or_404(session_id)
         if err:
             return err
+        if private_scope is not None and session.get("source") != "hermes_browser":
+            return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         body, err = await self._read_json_body(request)
         if err:
             return err
@@ -4666,6 +4782,13 @@ class APIServerAdapter(BasePlatformAdapter):
         lock_error = self._runtime_lock_error(runtime_request)
         if lock_error is not None:
             return lock_error
+        if private_scope is not None:
+            from hermes_constants import get_hermes_home
+            try:
+                admission = NativeAdmission(get_hermes_home() / "stalker" / "native-admission.db")
+                admission.reserve(private_scope, native_run_id)
+            except (AdmissionDenied, OSError, sqlite3.Error):
+                return web.json_response(_openai_error("Private Stalker admission denied"), status=403)
         if not self._persist_session_runtime_lock(session_id, runtime_request):
             return web.json_response(
                 _openai_error(
@@ -4710,7 +4833,7 @@ class APIServerAdapter(BasePlatformAdapter):
         loop = asyncio.get_running_loop()
         queue: "asyncio.Queue[Optional[tuple[str, Dict[str, Any]]]]" = asyncio.Queue()
         message_id = f"msg_{uuid.uuid4().hex}"
-        run_id = f"run_{uuid.uuid4().hex}"
+        run_id = native_run_id or f"run_{uuid.uuid4().hex}"
         self._set_run_status(
             run_id,
             "queued",
@@ -4753,6 +4876,20 @@ class APIServerAdapter(BasePlatformAdapter):
                 event_name = event_type.replace("tool.", "tool.")
                 _enqueue(event_name, {"message_id": message_id, "tool_name": tool_name, "preview": preview, "args": args})
 
+        private_todo = None
+        if private_scope is not None and self._stalker_todo_available():
+            from gateway.stalker_native_admission import NativeTodoRun
+            from hermes_cli.stalker_permissions import ApprovalLedger
+            try:
+                private_todo = NativeTodoRun(
+                    private_scope, run_id, admission,
+                    ApprovalLedger(get_hermes_home() / "stalker" / "native-approvals.db"), _enqueue
+                )
+            except (OSError, sqlite3.Error):
+                self._set_run_status(run_id, "failed", last_event="run.failed")
+                return web.json_response(_openai_error("Private Stalker approval storage denied"), status=403)
+            self._stalker_native_todo_runs[run_id] = private_todo
+
         async def _run_and_signal() -> None:
             try:
                 await queue.put(_event_payload("run.started", {
@@ -4776,8 +4913,21 @@ class APIServerAdapter(BasePlatformAdapter):
                     requested_runtime=runtime_request.get("requested") or {},
                     route_source=runtime_request.get("route_source") or "global",
                     confirmed_runtime_lock=lock_active,
+                    **({"stalker_private_scope": private_scope} if private_scope is not None else {}),
+                    **({"stalker_native_todo": private_todo} if private_todo is not None else {}),
                     **agent_overrides,
                 )
+                # A stopped/failed turn can return a structured result without
+                # raising. Never seal its partial text as a successful reply.
+                if run_id in self._stopping_run_ids or (isinstance(result, dict) and result.get("interrupted")):
+                    self._set_run_status(run_id, "cancelled", last_event="run.cancelled")
+                    await queue.put(_event_payload("run.cancelled", {"partial": True}))
+                    return
+                if isinstance(result, dict) and result.get("failed"):
+                    error = _redact_api_error_text(result.get("error") or "Agent run failed")
+                    self._set_run_status(run_id, "failed", error=error, last_event="run.failed")
+                    await queue.put(_event_payload("error", {"message": error}))
+                    return
                 final_response = _resolve_media_to_data_urls(result.get("final_response", "") if isinstance(result, dict) else "")
                 effective_session_id = result.get("session_id", session_id) if isinstance(result, dict) else session_id
                 turn_messages = self._turn_transcript_messages(history, user_message, result) if isinstance(result, dict) else []
@@ -4828,6 +4978,8 @@ class APIServerAdapter(BasePlatformAdapter):
                     "completed",
                     session_id=effective_session_id,
                     usage=usage,
+                    output=final_response,
+                    runtime=effective_runtime,
                     last_event="run.completed",
                     **({"pending_steer": pending_steer} if pending_steer else {}),
                 )
@@ -4844,7 +4996,11 @@ class APIServerAdapter(BasePlatformAdapter):
                 )
                 await queue.put(_event_payload("error", {"message": _redact_api_error_text(exc)}))
             finally:
+                if private_todo is not None:
+                    private_todo.close()
+                    self._stalker_native_todo_runs.pop(run_id, None)
                 self._active_run_agents.pop(run_id, None)
+                self._stopping_run_ids.discard(run_id)
                 await queue.put(_event_payload("done", {}))
                 await queue.put(None)
 
@@ -7141,6 +7297,8 @@ class APIServerAdapter(BasePlatformAdapter):
         requested_runtime: Optional[Dict[str, Any]] = None,
         route_source: str = "global",
         confirmed_runtime_lock: bool = False,
+        stalker_private_scope=None,
+        stalker_native_todo=None,
     ) -> tuple:
         """
         Create an agent and run a conversation in a thread executor.
@@ -7213,6 +7371,27 @@ class APIServerAdapter(BasePlatformAdapter):
                         session_model=session_model,
                         confirmed_runtime_lock=confirmed_runtime_lock,
                     )
+                    if confirmed_runtime_lock:
+                        self._confirmed_runtime_identity(agent, route, requested_runtime)
+                    if stalker_private_scope is not None:
+                        # Bind only a scope that came from the authenticated native
+                        # admission path, never model arguments or browser input.
+                        if stalker_private_scope.session_id != session_id:
+                            raise ValueError("Stalker private session mismatch")
+                        agent._stalker_private_scope = stalker_private_scope
+                        # Native remote dispatch is not enabled until an exact
+                        # per-action remote decision/claim route is wired.
+                        agent.tools = []
+                        agent.valid_tool_names = set()
+                        if stalker_native_todo is not None:
+                            agent._stalker_native_todo = stalker_native_todo
+                            # Only the read form of the existing Hermes tool schema.
+                            agent.tools = [{"type": "function", "function": {
+                                "name": "todo",
+                                "description": "Read the current conversation's task list after user approval.",
+                                "parameters": {"type": "object", "properties": {}, "additionalProperties": False}
+                            }}]
+                            agent.valid_tool_names = {"todo"}
                     if agent_ref is not None:
                         agent_ref[0] = agent
                     if active_run_id:
@@ -7241,6 +7420,15 @@ class APIServerAdapter(BasePlatformAdapter):
                         "output_tokens": getattr(agent, "session_completion_tokens", 0) or 0,
                         "total_tokens": getattr(agent, "session_total_tokens", 0) or 0,
                     }
+                    # These counters belong to this agent invocation, not the
+                    # persisted session. Only one measured API call with a
+                    # known estimate is provably complete here: Hermes stores
+                    # the LAST cost status, so a multi-call sum could omit
+                    # unpriced calls. Never report that partial sum as a charge.
+                    if (getattr(agent, "session_api_calls", 0) == 1
+                            and getattr(agent, "session_cost_status", None) == "estimated"):
+                        usage["cost_status"] = "estimated"
+                        usage["estimated_cost_usd"] = agent.session_estimated_cost_usd
                     # Include the effective session ID in the result so callers
                     # (e.g. X-Hermes-Session-Id header) can track compression-
                     # triggered session rotations. (#16938)
@@ -7288,27 +7476,10 @@ class APIServerAdapter(BasePlatformAdapter):
                         else:
                             runtime.setdefault("model", "")
                         if confirmed_runtime_lock:
-                            expected_provider = self._clean_runtime_id(
-                                (route or {}).get("provider")
-                                or (requested_runtime or {}).get("provider"),
-                                max_len=80,
-                            )
-                            expected_model = self._clean_runtime_id(
-                                (route or {}).get("model")
-                                or (requested_runtime or {}).get("model")
-                            )
-                            mismatched = (
-                                (expected_provider and actual_provider != expected_provider)
-                                or (expected_model and actual_model != expected_model)
-                            )
-                            if mismatched:
-                                raise RuntimeError(
-                                    "confirmed model lock runtime mismatch: "
-                                    f"expected provider={expected_provider or '<unspecified>'} "
-                                    f"model={expected_model or '<unspecified>'}; "
-                                    f"actual provider={actual_provider or '<unknown>'} "
-                                    f"model={actual_model or '<unknown>'}"
-                                )
+                            actual_provider, actual_model = self._confirmed_runtime_identity(
+                                agent, route, requested_runtime)
+                            runtime["provider"] = actual_provider
+                            runtime["model"] = actual_model
                         if requested_runtime:
                             runtime["requested"] = {
                                 "provider": self._clean_runtime_id((requested_runtime or {}).get("provider"), max_len=80),
@@ -7346,6 +7517,8 @@ class APIServerAdapter(BasePlatformAdapter):
                     return (
                         {
                             "final_response": f"⚠️ Provider authentication failed: {exc}",
+                            "failed": True,
+                            "error": "Provider authentication failed",
                             "messages": [],
                             "api_calls": 0,
                             "tools": [],
@@ -7993,6 +8166,8 @@ class APIServerAdapter(BasePlatformAdapter):
             return auth_err
 
         run_id = request.match_info["run_id"]
+        if run_id in self._stalker_native_todo_runs:
+            return web.json_response(_openai_error("Use exact private approval route"), status=403)
         status = self._run_statuses.get(run_id)
         if status is None:
             return web.json_response(
@@ -8141,6 +8316,9 @@ class APIServerAdapter(BasePlatformAdapter):
             return auth_err
 
         run_id = request.match_info["run_id"]
+        private_todo = self._stalker_native_todo_runs.get(run_id)
+        if private_todo is not None:
+            private_todo.close()
         agent = self._active_run_agents.get(run_id)
         task = self._active_run_tasks.get(run_id)
 

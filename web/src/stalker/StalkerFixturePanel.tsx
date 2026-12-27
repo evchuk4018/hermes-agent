@@ -835,7 +835,7 @@ export const StalkerFixturePanel = memo(function StalkerFixturePanel({
               aria-label={`${label} demo fixture`}
             >
               <p className="stalker-fixture-note">
-                Demo {label} fixture · local replies. Browser dictation may send audio to a speech service.
+                Demo · local replies
               </p>
               <details className="stalker-fixture-details">
                 <summary>Fixture details</summary>

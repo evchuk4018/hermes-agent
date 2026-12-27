@@ -22,6 +22,15 @@ if (live) {
   const manifest = JSON.parse(await readFile(path, 'utf8'))
   manifest.description = 'Personal Stalker assistant'
   await writeFile(path, JSON.stringify(manifest))
+  // Build a separate non-caching live push worker. Live enrollment remains
+  // disabled until explicitly provisioned; never register the demo worker.
+  await build({
+    root, configFile: false,
+    build: { emptyOutDir: false, outDir, lib: {
+      entry: root + '/push-worker.ts', name: 'StalkerPush', formats: ['iife'],
+      fileName: () => 'push-worker.js'
+    }}
+  })
   process.exit(0) // Authenticated live pages and messages are never precached.
 }
 

@@ -1,32 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ConnectionRoot } from './connection'
+import { ProviderRoutesRoot } from './provider-settings'
 import { StalkerComposerPreview } from './StalkerComposerPreview'
 import './pwa.css'
 
 const live = document.querySelector('meta[name="stalker-mode"]')?.getAttribute('content') === 'live'
-
-function Connectivity() {
-  const [status, setStatus] = useState(navigator.onLine ? '' : 'Offline')
-  useEffect(() => {
-    let timer: number
-    function offline() {
-      clearTimeout(timer)
-      setStatus('Offline')
-    }
-    function online() {
-      setStatus('')
-      timer = window.setTimeout(() => setStatus(''), 3500)
-    }
-    window.addEventListener('offline', offline)
-    window.addEventListener('online', online)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('offline', offline)
-      window.removeEventListener('online', online)
-    }
-  }, [])
-  return <span role="status" className="stalker-network">{status}</span>
-}
 
 async function registerShell() {
   if (!window.isSecureContext || !('serviceWorker' in navigator)) return false
@@ -68,15 +47,15 @@ function AppInfo() {
     <summary>Stalker · {standalone ? 'Standalone' : 'Install help'}</summary>
     {!standalone && <p>On iPhone, open in Safari and choose Share → Add to Home Screen.
       In Android Chrome, choose Install app or Add to Home screen if offered.</p>}
-    <p>{live ? 'Live messages need a connection.' : ready === undefined ? 'Checking offline support…' : ready ? 'Offline shell ready.' : 'Offline shell unavailable.'}
+    <p>{!live && (ready === undefined ? 'Checking offline support…' : ready ? 'Offline shell ready.' : 'Offline shell unavailable.')}
       {' '}Close all Stalker windows to apply pending updates.</p>
-    <p>{!live && 'Local demo only. '}{'Notification' in window ? 'Push delivery is not connected.' : 'Notifications unavailable in this browser.'}</p>
+    {!live && <p>Local demo.</p>}
   </details>
 }
 
 createRoot(document.getElementById('root')!).render(
   <>
-    <StalkerComposerPreview live={live}><AppInfo /></StalkerComposerPreview>
-    <Connectivity />
+    {live ? <ConnectionRoot><ProviderRoutesRoot><StalkerComposerPreview live><AppInfo /></StalkerComposerPreview></ProviderRoutesRoot></ConnectionRoot>
+      : <StalkerComposerPreview><AppInfo /></StalkerComposerPreview>}
   </>
 )

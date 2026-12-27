@@ -12,13 +12,14 @@ export interface DrawerThread {
   pinned: boolean
 }
 interface Props {
-  onSettings: () => void
+  onSettings: (dismiss: () => void) => void
   enabled: boolean
   activeTab: StalkerTab
   onSelectTab: (tab: StalkerTab) => void
   threads: DrawerThread[]
   selected: string
   onSelect: (id: string) => void
+  onQuery?: (query: string) => void
   onNew?: () => void
   children: ReactNode
   onRename?: (id: string, title: string) => void
@@ -55,6 +56,7 @@ export function StalkerChatDrawer({
   selected,
   onSelect,
   onNew,
+  onQuery,
   children,
   onRename,
   onPin,
@@ -62,6 +64,7 @@ export function StalkerChatDrawer({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  useEffect(() => { onQuery?.(query) }, [query, onQuery])
   const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -293,7 +296,7 @@ export function StalkerChatDrawer({
   }
   const matched = threads.filter(
     t =>
-      !query.trim() || [t.title, t.preview, t.searchable].join(' ').toLowerCase().includes(query.trim().toLowerCase())
+      onQuery !== undefined || !query.trim() || [t.title, t.preview, t.searchable].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   )
   const rows = (list: DrawerThread[]) =>
     list.map(t => (
@@ -468,7 +471,7 @@ export function StalkerChatDrawer({
               <SquarePen size={21} strokeWidth={2.3}/><span>New</span>
             </button>}
             <div className="stalker-drawer-footer-tools">
-              <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={onSettings}><Settings size={22}/></button>
+              <button className="stalker-drawer-icon" aria-label="Settings" aria-haspopup="dialog" onClick={() => onSettings(dismiss)}><Settings size={22}/></button>
               <button className="stalker-drawer-icon" aria-label="Search chats" onClick={startSearch}><Search size={23}/></button>
               <button className="stalker-drawer-close" aria-label="Close chat history" ref={close} onClick={e => {
                 dismiss()

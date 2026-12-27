@@ -1,5 +1,7 @@
-import { StalkerLive } from './StalkerLive'
-import { Mascot } from './Mascot'
+import { StalkerLiveWorkspace } from './StalkerLiveWorkspace'
+import { RecallSettings, type SelectedQuote } from './RecallSettings'
+import type { Thread } from './live-sessions'
+import { ProviderSettings } from './provider-settings'
 import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
 import { loadAgent } from './agent-storage'
@@ -70,11 +72,12 @@ function HistoryPanel(props: StalkerFixturePanelProps) {
   return props.selectedChat || visited ? <StalkerFixturePanel {...props} /> : null
 }
 
-function LiveLayer({children, active}: {children: ReactNode; active: boolean}) {
-  return <>{children}{active && <><span className="agent-name">Agent</span><Mascot active decorative/></>}</>
-}
+function LiveLayer({children}: {children: ReactNode; active: boolean}) { return <>{children}</> }
 export function StalkerComposerPreview({ children, live = false }: { children?: ReactNode; live?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [memoryThread,setMemoryThread]=useState<Thread>()
+  const [quote,setQuote]=useState<SelectedQuote>()
+  const [settingsOpenSeq,setSettingsOpenSeq]=useState(0)
   const [preferences, setPreferences] = useState(readPreferences)
   const [saved, setSaved] = useState(true)
   const [pulse] = useState(createPulse)
@@ -189,9 +192,12 @@ export function StalkerComposerPreview({ children, live = false }: { children?: 
       <Settings dialog={dialog} value={preferences} saved={saved} onChange={next => {
         setPreferences(next)
         setSaved(savePreferences(next))
-      }}>{children}</Settings>
+      }}>{live && <ProviderSettings />}{live&&memoryThread&&<RecallSettings key={settingsOpenSeq} thread={memoryThread}
+        onQuote={q=>{setQuote(q);dialog.current?.close()}}/>}{children}</Settings>
       <Layer active={activeTab === 'agent'}>
-      <StalkerChatDrawer
+      {live ? <StalkerLiveWorkspace activeTab={activeTab} onTab={handleSelectTab} suppressed={navSuppressed}
+        onFocus={handleFocusChange} quote={quote} clearQuote={()=>setQuote(undefined)}
+        onSettings={t=>{setMemoryThread(t);setSettingsOpenSeq(n=>n+1);dialog.current?.showModal()}} /> : <StalkerChatDrawer
         onSettings={() => dialog.current?.showModal()}
         enabled
         activeTab={activeTab}
@@ -199,24 +205,19 @@ export function StalkerComposerPreview({ children, live = false }: { children?: 
         threads={drawerThreads(history)}
         selected={history.selected}
         onSelect={id => {select(id); handleSelectTab('chat')}}
-        onNew={live ? undefined : () => {createNew(); handleSelectTab('chat')}}
+        onNew={() => {createNew(); handleSelectTab('chat')}}
         onRename={rename}
         onPin={pin}
         onDelete={remove}
       >
         <div className="stalker-preview-panels">
-          {live ? <>
-            <StalkerLive active={activeTab === 'agent'} onFocus={focused => handleFocusChange('agent', focused)} />
-            {activeTab === 'chat' && <section className="stalker-panel" id="stalker-panel-chat" role="tabpanel" aria-labelledby="stalker-tab-chat">
-              <p className="stalker-panel-scroll">Chat history isn’t connected yet. Use Agent to send a message.</p>
-            </section>}
-          </> : <StalkerFixturePanel
+          <StalkerFixturePanel
             key="agent"
             thread={agent}
             tab="agent"
             active={activeTab === 'agent'}
             onFocusChange={handleFocusChange}
-          />}
+          />
           {history.threads.map(thread => (
             <HistoryPanel
               key={thread.id}
@@ -230,7 +231,7 @@ export function StalkerComposerPreview({ children, live = false }: { children?: 
           ))}
         </div>
         <StalkerBottomNav activeTab={activeTab} onSelect={handleSelectTab} suppressed={navSuppressed} />
-      </StalkerChatDrawer>
+      </StalkerChatDrawer>}
       </Layer>
     </div>
     </Pulse.Provider>

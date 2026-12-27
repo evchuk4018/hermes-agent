@@ -13,7 +13,7 @@ from gateway.stalker_bridge import Config, create_app
 
 
 @asynccontextmanager
-async def edge(tmp, failure=None):
+async def edge(tmp, failure=None, *, native_gate=False):
     key, password = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     seen = []
     async def handler(request):
@@ -51,9 +51,10 @@ async def edge(tmp, failure=None):
         upstream = str(target.make_url('/')).rstrip('/')
         # HTTP Host must match configuration, independently of the ephemeral test port.
         origin='http://127.0.0.1:4174'
-        config=Config(origin,upstream,'local','deterministic',password,key,timeout=1 if failure=='slow' else 60)
+        config=Config(origin,upstream,'local','deterministic',password,key,timeout=1 if failure=='slow' else 60,
+                      stalker_bridge_token=secrets.token_urlsafe(32) if native_gate else None)
         auth=aiohttp.BasicAuth('owner',password)
-        async with TestClient(TestServer(create_app(config,tmp))) as browser:
+        async with TestClient(TestServer(create_app(config,tmp,development_probe=True))) as browser:
             headers={'Host':'127.0.0.1:4174','Origin':origin}
             yield browser, headers, auth, seen, config
 
@@ -68,6 +69,7 @@ async def test_authenticated_roundtrip_and_idempotency(tmp_path):
         req = payload()
         status=await browser.get('/api/stalker/status',auth=auth,headers=h)
         assert await status.json() == {'ready':True}
+        assert set(p for p,_ in seen)=={'/health','/v1/capabilities'}
         for _ in range(2):
             reply=await browser.post('/api/stalker/messages',json=req,auth=auth,headers=h)
             assert reply.status == 200
@@ -80,6 +82,15 @@ async def test_authenticated_roundtrip_and_idempotency(tmp_path):
         assert chats[0][1] == {'message':req['text'],'model':c.model,'provider':c.provider,'require_model_lock':True}
         reply=await browser.post('/api/stalker/messages',json={**req,'text':'changed'},auth=auth,headers=h)
         assert reply.status==409
+
+
+@pytest.mark.asyncio
+async def test_readiness_requires_native_private_admission_when_configured(tmp_path):
+    async with edge(tmp_path, native_gate=True) as (browser,h,auth,seen,cfg):
+        response = await browser.get('/api/stalker/status', auth=auth, headers=h)
+        assert response.status == 503
+        assert (await response.json())['error'] == 'incompatible'
+        assert not any(path.startswith('/api/sessions') for path, _ in seen)
 
 
 @pytest.mark.asyncio
@@ -122,4 +133,4 @@ def test_no_untrusted_upstream_or_weak_setup(tmp_path):
             replace(c,**args)
     (tmp_path/'index.html').write_text('<title>Demo</title>')
     with pytest.raises(ValueError,match='live'):
-        create_app(c,tmp_path)
+        create_app(c,tmp_path,development_probe=True)

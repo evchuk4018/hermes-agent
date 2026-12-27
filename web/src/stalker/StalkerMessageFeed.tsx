@@ -5,6 +5,7 @@ import { Check, ChevronRight, Copy, File, FileImage, FileText, Globe } from "luc
 import { StalkerRichText } from "./StalkerRichText";
 import type { StalkerAttachment, StalkerMessage } from "./types";
 import "./stalker-message-feed.css";
+import { fileDownloadHref } from "./live-files";
 
 export interface StalkerMessageFeedProps {
   messages: StalkerMessage[];
@@ -47,7 +48,7 @@ function attachmentMeta(attachment: StalkerAttachment): string {
     .join(" · ");
 }
 
-function AttachmentCard({ file }: { file: StalkerAttachment }) {
+export function AttachmentCard({ file }: { file: StalkerAttachment }) {
   const ext = file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1].toUpperCase();
   const sheet = /^(CSV|TSV|XLSX?|ODS)$/.test(ext ?? "") ||
     /csv|spreadsheet|excel/i.test(file.kind ?? "");
@@ -57,8 +58,11 @@ function AttachmentCard({ file }: { file: StalkerAttachment }) {
   const type = ext ? ext + " File" : sheet ? "Spreadsheet" : image ? "Image" : text ? "Document" : "File";
   const title = file.name.replace(/\.[a-z0-9]{1,10}$/i, "") || file.name;
   const meta = attachmentMeta(file);
+  const href = fileDownloadHref(file);
   return (
     <li className="stalker-message-attachment" title={[file.name, meta].filter(Boolean).join(" · ")}>
+      {href && <a className="stalker-file-download" href={href} download={file.name}
+        aria-label={`Download ${file.name}`} />}
       <span className="stalker-file-tile" data-sheet={sheet} aria-hidden="true">
         {sheet ? (
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -138,7 +142,7 @@ export const StalkerMessageFeed = memo(function StalkerMessageFeed({
       data-testid={`stalker-message-feed-${threadId}`}
       data-thread-id={threadId}
       role="log"
-      aria-label={`${label} demo messages`}
+      aria-label={`${label}${threadId.startsWith("stalker_") ? "" : " demo"} messages`}
     >
       {messages.map(message => (
         <Message key={message.id} message={message} threadId={threadId} onChoose={onChoose} />
@@ -297,7 +301,7 @@ const Message = memo(function Message({
           }}
         />
       )}
-      {threadId === "fixture-agent" && message.taskId && <TaskReference id={message.taskId} />}
+      {(threadId === "fixture-agent" || message.id.startsWith("stalker-notice-")) && message.taskId && <TaskReference id={message.taskId} />}
       {showFooter && (
         <div className="stalker-message-footer">
           {message.status === "stopped" && (

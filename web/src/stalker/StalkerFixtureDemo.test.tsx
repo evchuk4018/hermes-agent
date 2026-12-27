@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isQuestion } from "./chat-history";
 import { StalkerComposerPreview } from "./StalkerComposerPreview";
+import { prepareMath } from "./StalkerRichText";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -153,6 +154,9 @@ describe("Stalker fixture rich demo", () => {
   });
 
   it("streams rich markdown over ~2.4s and shows attachment chips per message", async () => {
+    // The fixture clock controls reveal timing, not real dynamic-import I/O.
+    // Load the actual optional math renderer before advancing synthetic time.
+    expect(await prepareMath()).toBeDefined();
     vi.useFakeTimers();
     await render();
 

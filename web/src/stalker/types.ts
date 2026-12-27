@@ -4,6 +4,8 @@ export interface StalkerAttachment {
   id: string;
   name: string;
   sizeBytes?: number;
+  // Present only for a persisted server-owned file reference.
+  sessionId?: string;
   kind?: string;
 }
 
@@ -68,6 +70,7 @@ export interface StalkerComposerProps {
   selectedModelId?: string;
   onModelSelect?: (modelId: string) => void;
   active?: boolean;
+  sendDisabled?: boolean;
   voiceState?: StalkerVoiceState;
   onVoiceStart?: () => void;
   onVoiceCancel?: () => void;

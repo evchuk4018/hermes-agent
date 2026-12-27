@@ -8,6 +8,7 @@ import stat
 from pathlib import Path
 
 from aiohttp import web
+from hermes_cli.stalker_private_storage import private_sqlite_path
 
 from gateway.stalker_activity_routes import register as register_activity
 from gateway.stalker_extensions import register_context
@@ -20,24 +21,6 @@ from gateway.stalker_session_remote import SessionRemote
 from gateway.stalker_native_approval_routes import register_native_approvals
 
 
-def _private_database(directory: Path, filename: str):
-    path = directory / filename
-    # Directory must already be private. Never follow an existing file symlink,
-    # silently change its permissions, or open a non-regular SQLite file.
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    if path.is_symlink():
-        raise ValueError("Unsafe Stalker state file")
-    fd = os.open(path, flags, 0o600)
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or (os.name == 'posix' and
-                (info.st_uid != os.getuid() or info.st_mode & 0o077)):
-            raise ValueError("Private Stalker database ownership/permissions required")
-    finally:
-        os.close(fd)
-    return path
-
-
 def register_workspace(app, directory, upstream_for, *, sessions=None, activity=None):
     directory = Path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -45,7 +28,7 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
     if not stat.S_ISDIR(info.st_mode) or (os.name == 'posix' and
             (info.st_uid != os.getuid() or info.st_mode & 0o077)):
         raise ValueError("Use an owner-only Stalker state directory (0700)")
-    history = History(_private_database(directory, 'history.db'))
+    history = History(private_sqlite_path(directory / 'history.db'))
     provider = ProviderRoutes(upstream_for)
     provider.register(app)
 

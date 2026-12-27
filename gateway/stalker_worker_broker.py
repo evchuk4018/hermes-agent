@@ -306,8 +306,12 @@ class OperatorBroker:
                 await self.engine.write_stdin_and_close(container, call.source)
                 chunks = bytearray()
                 async for chunk in self.engine.output(container):
-                    if type(chunk) is not bytes or len(chunk) > MAX_OUTPUT - len(
-                        chunks
+                    if asyncio.get_running_loop().time() >= deadline:
+                        raise TimeoutError("Worker deadline exceeded")
+                    if (
+                        type(chunk) is not bytes
+                        or not chunk
+                        or len(chunk) > MAX_OUTPUT - len(chunks)
                     ):
                         raise BoundaryError("Output limit exceeded")
                     chunks.extend(chunk)

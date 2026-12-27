@@ -304,3 +304,16 @@ async def test_unknown_create_receipt_requires_exact_operator_ticket_cleanup(
     monkeypatch.setattr(broker, "MAX_SECONDS", 0.1)
     result = await w.run(call)
     assert result.status == "timeout" and e.events == ["create", "remove-by-ticket"]
+
+
+@pytest.mark.asyncio
+async def test_empty_output_chunk_cannot_hold_worker_forever():
+    call, e, w = fixture()
+
+    async def empty(container):
+        while True:
+            yield b""
+
+    e.output = empty
+    result = await w.run(call)
+    assert result.status == "failed" and not result.output and e.events[-1] == "remove"

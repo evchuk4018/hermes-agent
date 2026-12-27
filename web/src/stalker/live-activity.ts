@@ -55,11 +55,17 @@ export function realTask(row: Detail): Task {
 
 export async function liveTasks(sid: string, selected?: string, signal?: AbortSignal): Promise<Task[]> {
   const result = await request<{tasks: Summary[]}>(sid,'/activities',signal)
-  return Promise.all(result.tasks.map(async row =>
+  const tasks = await Promise.all(result.tasks.map(async row =>
     row.id === selected
       ? realTask({...await request<Detail>(sid,'/activities/'+encodeURIComponent(row.id),signal),changed:row.changed})
       : realTask({...row,events:[]})
   ))
+  // A notification may link to an older completed task beyond the list page.
+  // The exact detail read remains authenticated and scoped server-side.
+  if (selected && !tasks.some(task=>task.id===selected)) {
+    tasks.push(realTask(await request<Detail>(sid,'/activities/'+encodeURIComponent(selected),signal)))
+  }
+  return tasks
 }
 export async function controlTask(sid: string, id: string, action: string): Promise<Task> {
   return realTask(await request<Detail>(sid,'/activities/'+encodeURIComponent(id)+'/control',undefined,{action:action.toLowerCase()}))

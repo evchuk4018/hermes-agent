@@ -42,3 +42,27 @@ describe('live Activity',()=>{
     expect(p.messages[0]).toMatchObject({id:'stalker-notice-12',role:'assistant',taskId:'abc',content:'Water plants'})
   })
 })
+
+it('resolves a notification deep link only with an authenticated Agent session', async()=>{
+  const div=document.createElement('div')
+  document.body.append(div)
+  const root=createRoot(div)
+  const id='aa'.repeat(32)
+  const original=window.location.href
+  window.history.replaceState(null,'','/?activity='+id+'#agent')
+  const fetch=vi.spyOn(globalThis,'fetch').mockImplementation(async input=>new Response(JSON.stringify(
+    String(input).endsWith('/'+id) ? {id,title:'Old reminder',status:'completed',changed:'2027-01-02T00:00:00Z',events:[]} : {tasks:[]}
+  )))
+  try {
+    await act(async()=>root.render(<ActivityLayer active liveSession=""><p>Agent</p></ActivityLayer>))
+    expect(fetch).not.toHaveBeenCalled()
+    await act(async()=>root.render(<ActivityLayer active liveSession="agent123"><p>Agent</p></ActivityLayer>))
+    expect(fetch.mock.calls.some(([url])=>String(url).endsWith('/activities/'+id))).toBe(true)
+    expect(div.querySelector('.activity-detail h2')?.textContent).toBe('Old reminder')
+    expect(window.location.search).toBe('')
+  } finally {
+    await act(async()=>root.unmount())
+    window.history.replaceState(null,'',original)
+    div.remove()
+  }
+})

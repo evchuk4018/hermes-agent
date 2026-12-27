@@ -300,3 +300,44 @@ run: **8 passed, 0 failed**, and the earlier 3 UI policy tests/typecheck
 passed. The actual live worker, subscription handshake, VAPID sender,
 deep-link integration and real iOS/Android delivery remain required release
 gates.
+
+### Authenticated enrollment contract and isolated live worker
+
+The existing assembled edge now mounts the owner/session-scoped
+`GET /api/stalker/sessions/{sid}/push` status and
+`POST/DELETE /api/stalker/sessions/{sid}/push/devices/{device}` routes. The
+request body is a bounded exact subscription and explicit first-party
+`opt_in: true` only. Existing edge authentication and Origin checks apply,
+and the history registry rejects Chat or foreign sessions. The server
+registers these routes with **no configured sender or store**, so live status
+reports `ready:false`, enrollment returns 503, and no browser enrollment
+occurs. An independently reviewed operator sender would explicitly provide
+the trusted readiness check and encrypted store. Request input cannot
+enable enrollment. Revocation works when an already-provisioned store's
+sender is unavailable.
+
+The live build now creates a small separate `push-worker.js` (not the
+demo cache worker). It contains only push/click handlers, never stores
+private shell/chat data and does not issue fetch/permission/subscription
+requests. The existing authenticated static allowlist serves that file; live
+UI still does not register it automatically. Handler tests inject synthetic
+push data at the service-worker event boundary and observe only a generic
+notification plus the same-origin Activity URL; malformed or content-bearing
+input and unrelated notification tags are ignored. The reviewed existing
+Activity sheet consumes a valid link after the owned Agent session is ready,
+uses the authenticated detail endpoint even for an older task outside the
+first list page, removes the one-shot query and never injects anything into
+model context.
+
+Actual production-guard HTTP tests confirm anonymous/foreign/Chat denial,
+cross-origin denial, unconfigured 503 and authenticated-only worker static
+delivery. With a **test-only** ready predicate and encrypted fixture store,
+HTTP tests verify exact explicit consent, redacted status and revocation
+while offline. The new combined backend scope/routes suite passed 7/7;
+the service-worker event/policy/Activity DOM suite passed 8/8; TypeScript
+and live build passed (separate 1.46 kB worker before gzip). No browser push
+permission, registration, subscription, VAPID signing, device, real sender,
+external endpoint or homelab was touched. Do not enable real enrollment until
+an approved established transport/runtime, actual consent, authenticated
+device lifecycle, sender revocation race checks and physical-device delivery
+tests are verified.

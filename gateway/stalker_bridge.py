@@ -153,7 +153,7 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
     # Snapshot the known immutable shell; never serve directories or arbitrary paths.
     assets = {p.relative_to(dist).as_posix(): p for p in dist.rglob('*')
               if p.is_file() and p.resolve().is_relative_to(dist) and re.fullmatch(
-                  r'(?:index\.html|manifest\.webmanifest|frog-(?:180|192|512)\.png|assets/[\w.-]+\.(?:js|css|woff2?|ttf))',
+                  r'(?:index\.html|manifest\.webmanifest|push-worker\.js|frog-(?:180|192|512)\.png|assets/[\w.-]+\.(?:js|css|woff2?|ttf))',
                   p.relative_to(dist).as_posix())}
     expected = aiohttp.BasicAuth('owner', config.password).encode().encode()
 

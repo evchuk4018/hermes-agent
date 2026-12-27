@@ -303,6 +303,20 @@ export function ActivityLayer({ children, active, liveSession }: { children: Rea
     setMenu(false)
     setVisible(true)
   }
+  useEffect(() => {
+    // A valid notification click targets this existing sheet, never a new UI.
+    // Resolve only after the actual owned Agent session was provisioned.
+    if (!active || !liveSession) return
+    const location = new URL(window.location.href)
+    const id = location.searchParams.get('activity')
+    if (!id || !/^[0-9a-f]{64}$/.test(id) || location.hash !== '#agent') return
+    location.searchParams.delete('activity')
+    window.history.replaceState(window.history.state, '', location)
+    interruptSpeech()
+    setSelected(id)
+    setDetail(true)
+    setVisible(true)
+  },[active,liveSession])
   function back() {
     if (menu) setMenu(false)
     else if (detail) setDetail(false)

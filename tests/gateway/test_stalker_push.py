@@ -188,3 +188,144 @@ def test_delivery_rechecks_quiet_hours_and_current_consent(ctx, monkeypatch):
     clock = clock.replace(hour=12)
     store.revoke(scope, device)
     assert store.claim(scope, activity, device, notice) is None
+
+
+def test_real_bridge_disables_unconfigured_push(tmp_path):
+    import asyncio
+    from secrets import token_urlsafe
+    from aiohttp import BasicAuth
+    from aiohttp.test_utils import TestClient, TestServer
+    from gateway.stalker_bridge import Config, create_app
+
+    async def run():
+        dist = tmp_path / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text('<meta name="stalker-mode" content="live">')
+        (dist / "push-worker.js").write_text("/* isolated worker static fixture */")
+        cfg = Config(
+            "http://127.0.0.1:4174",
+            "http://127.0.0.1:8642",
+            None,
+            None,
+            token_urlsafe(),
+            token_urlsafe(),
+            stalker_bridge_token=token_urlsafe(),
+        )
+        directory = tmp_path / "edge"
+        app = create_app(cfg, dist, state_dir=directory)
+        h = History(directory / "history.db")
+        ids = {}
+        for owner, mode in [
+            ("owner", "agent"),
+            ("owner", "chat"),
+            ("foreign", "agent"),
+        ]:
+            sid = h.allocate(owner, mode)["id"]
+            h.mark_ready(owner, sid)
+            ids[(owner, mode)] = sid
+        auth = BasicAuth("owner", cfg.password)
+        headers = {"Host": "127.0.0.1:4174", "Origin": cfg.origin}
+        prefix = "/api/stalker/sessions/"
+        base = prefix + ids[("owner", "agent")] + "/push"
+        async with TestClient(TestServer(app)) as client:
+            assert (await client.get(base, headers=headers)).status == 401
+            assert (
+                await client.get(
+                    prefix + ids[("owner", "chat")] + "/push",
+                    headers=headers,
+                    auth=auth,
+                )
+            ).status == 404
+            assert (
+                await client.get(
+                    prefix + ids[("foreign", "agent")] + "/push",
+                    headers=headers,
+                    auth=auth,
+                )
+            ).status == 404
+            res = await client.get(base, headers=headers, auth=auth)
+            assert await res.json() == {"ready": False, "devices": []}
+            path = base + "/devices/" + str(uuid4())
+            payload = {
+                "opt_in": True,
+                "subscription": fixture_subscription("never-send"),
+            }
+            assert (
+                await client.post(
+                    path,
+                    headers={**headers, "Origin": "https://elsewhere.invalid"},
+                    auth=auth,
+                    json=payload,
+                )
+            ).status == 403
+            assert (
+                await client.post(path, headers=headers, auth=auth, json=payload)
+            ).status == 503
+            assert (await client.get("/push-worker.js", headers=headers)).status == 401
+            assert (
+                await client.get("/push-worker.js", headers=headers, auth=auth)
+            ).status == 200
+
+    asyncio.run(run())
+
+
+def test_synthetic_device_route_explicit_consent_and_offline_revocation(ctx):
+    import asyncio
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+    from gateway.stalker_push_routes import register
+
+    reopen, scope, activity, path = ctx
+    store = reopen()
+
+    @web.middleware
+    async def fixture_auth(req, handler):
+        if req.headers.get("X-Test-Owner") == "owner":
+            req["owner"] = "owner"
+        return await handler(req)
+
+    async def run():
+        readiness = True
+        app = web.Application(middlewares=[fixture_auth])
+        register(app, store.history, store=store, sender_ready=lambda: readiness)
+        prefix = "/api/stalker/sessions/" + scope.session + "/push"
+        device = str(uuid4())
+        route = prefix + "/devices/" + device
+        sub = fixture_subscription("fixture-http")
+        h = {"X-Test-Owner": "owner"}
+        async with TestClient(TestServer(app)) as client:
+            assert (
+                await client.post(route, json={"opt_in": True, "subscription": sub})
+            ).status == 401
+            assert (
+                await client.post(
+                    route, headers=h, json={"opt_in": False, "subscription": sub}
+                )
+            ).status == 400
+            assert (
+                await client.post(
+                    route,
+                    headers=h,
+                    json={"opt_in": True, "subscription": sub, "sender_ready": True},
+                )
+            ).status == 400
+            response = await client.post(
+                route, headers=h, json={"opt_in": True, "subscription": sub}
+            )
+            assert response.status == 201
+            status = await (await client.get(prefix, headers=h)).json()
+            assert status == {
+                "ready": True,
+                "devices": [{"device": device, "active": 1}],
+            }
+            assert sub["endpoint"] not in str(status)
+            notice = await asyncio.to_thread(
+                emit, activity, scope, "Generic receipt fixture"
+            )
+            assert store.enqueue(scope, activity, notice) == 1
+            readiness = False
+            assert (await client.delete(route, headers=h)).status == 200
+            assert store.claim(scope, activity, device, notice) is None
+            assert not (await (await client.get(prefix, headers=h)).json())["ready"]
+
+    asyncio.run(run())

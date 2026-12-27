@@ -14,6 +14,7 @@ from gateway.stalker_activity_routes import register as register_activity
 from gateway.stalker_extensions import register_context
 from gateway.stalker_context import ScopedRecall
 from gateway.stalker_history import History
+from gateway.stalker_push_routes import register as register_push
 from gateway.stalker_provider_routes import ProviderRoutes
 from gateway.stalker_providers import RouteError, usage_summary
 from gateway.stalker_routes import register as register_sessions
@@ -60,3 +61,4 @@ def register_workspace(app, directory, upstream_for, *, sessions=None, activity=
     app.add_routes(research_routes(ResearchReview(history, research_ledger,
                    fixture_provider=fixture_research_provider)))
     register_activity(app, history, activity)
+    register_push(app, history)  # No verified sender/device enrollment configured.

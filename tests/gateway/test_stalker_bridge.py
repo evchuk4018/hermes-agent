@@ -69,6 +69,7 @@ async def test_authenticated_roundtrip_and_idempotency(tmp_path):
         req = payload()
         status=await browser.get('/api/stalker/status',auth=auth,headers=h)
         assert await status.json() == {'ready':True}
+        assert set(p for p,_ in seen)=={'/health','/v1/capabilities'}
         for _ in range(2):
             reply=await browser.post('/api/stalker/messages',json=req,auth=auth,headers=h)
             assert reply.status == 200

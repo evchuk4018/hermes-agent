@@ -97,23 +97,35 @@ class Hermes:
         except (UnicodeError, ValueError, RecursionError):
             raise Fault(502, "bad_response") from None
 
-    async def check(self):
-        health, caps, models, toolsets = await asyncio.gather(
-            self.call("GET", "/health"), self.call("GET", "/v1/capabilities"),
-            self.call("GET", "/v1/models"), self.call("GET", "/v1/toolsets"))
+    def _verify_endpoint(self, health, caps):
         features, auth = caps.get("features"), caps.get("auth")
-        catalog = toolsets.get("data")
-        if (toolsets.get("platform") != "api_server" or not isinstance(catalog, list) or not catalog
-                or any(not isinstance(row, dict) or row.get("enabled") is not False for row in catalog)):
-            raise Fault(503, "tools_enabled")
         if (health.get("status") != "ok" or health.get("platform") != "hermes-agent"
                 or caps.get("object") != "hermes.api_server.capabilities" or caps.get("platform") != "hermes-agent"
                 or not isinstance(auth, dict) or auth.get("type") != "bearer" or auth.get("required") is not True
                 or not isinstance(features, dict) or any(features.get(f) is not True for f in
                 ("session_resources", "session_chat", "session_model_lock"))
-                or (self.config.stalker_bridge_token is not None and features.get("stalker_private_admission") is not True)
-                or not isinstance(models.get("data"), list) or not any(
-                    isinstance(m, dict) and m.get("id") == caps.get("model") and bool(m.get("id")) for m in models["data"])):
+                or (self.config.stalker_bridge_token is not None and features.get("stalker_private_admission") is not True)):
+            raise Fault(503, "incompatible")
+
+    async def check_connection(self):
+        # A connectivity heartbeat is not a model/tool admission. Do not repeatedly
+        # enumerate tools or probe external credentials on the private gateway.
+        health, caps = await asyncio.gather(self.call("GET", "/health"), self.call("GET", "/v1/capabilities"))
+        self._verify_endpoint(health, caps)
+
+    async def check(self):
+        # Mandatory before real run admission; unlike the heartbeat, never
+        # infer that configured tools, models, or a provider route are usable.
+        health, caps, models, toolsets = await asyncio.gather(
+            self.call("GET", "/health"), self.call("GET", "/v1/capabilities"),
+            self.call("GET", "/v1/models"), self.call("GET", "/v1/toolsets"))
+        self._verify_endpoint(health, caps)
+        catalog = toolsets.get("data")
+        if (toolsets.get("platform") != "api_server" or not isinstance(catalog, list) or not catalog
+                or any(not isinstance(row, dict) or row.get("enabled") is not False for row in catalog)):
+            raise Fault(503, "tools_enabled")
+        if (not isinstance(models.get("data"), list) or not any(
+                isinstance(m, dict) and m.get("id") == caps.get("model") and bool(m.get("id")) for m in models["data"])):
             raise Fault(503, "incompatible")
 
 
@@ -191,7 +203,7 @@ def create_app(config: Config, dist: Path, *, state_dir: Path | None = None, ses
     ledger = {}
 
     async def status(request):
-        await request.app[HERMES].check()
+        await request.app[HERMES].check_connection()
         return web.json_response({"ready": True})
 
     async def message(request):

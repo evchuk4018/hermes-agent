@@ -4104,7 +4104,7 @@ class APIServerAdapter(BasePlatformAdapter):
         if auth_err:
             return auth_err
 
-        try:
+        def _inventory():
             from hermes_cli.config import load_config
             from hermes_cli.tools_config import (
                 _get_effective_configurable_toolsets,
@@ -4136,6 +4136,12 @@ class APIServerAdapter(BasePlatformAdapter):
                     "configured": _toolset_has_keys(name, config, features=features),
                     "tools": tools,
                 })
+            return data
+
+        try:
+            # Plugin discovery and credential-presence checks may block for seconds.
+            # Do not starve health probes, approvals, stop, or browser event streams.
+            data = await asyncio.to_thread(_inventory)
         except Exception:
             logger.exception("GET /v1/toolsets failed")
             return web.json_response(

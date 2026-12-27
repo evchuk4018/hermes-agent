@@ -28,6 +28,7 @@ async def check(home, chrome):
         body=await req.json()
         assert body['model']=='stalker-check' and not body.get('tools')
         prompt=[m['content'] for m in body['messages'] if m['role']=='user'][-1]
+        assert 'Local measurement fixture.' not in json.dumps(body['messages'])
         calls.append(prompt)
         def payload(delta, reason=None):
             return {'id':'local-fixture','model':'stalker-check','created':1,'object':'chat.completion.chunk',
@@ -85,12 +86,28 @@ async def check(home, chrome):
                 await page.get_by_role('button',name='New chat').click()
                 await page.get_by_placeholder('Message Chat').wait_for()
             await type_send('home one');await match('Receipt home one')
-            await new_chat();await type_send('pause first')
+            await new_chat()
+            # Explicit files belong only to this Chat. Creating/downloading an
+            # artifact must not leak its source bytes into the model prompt.
+            await page.get_by_label('Attach files', exact=True).set_input_files({
+                'name':'counts.txt','mimeType':'text/plain','buffer':b'Local measurement fixture.\nTwo lines.\n'})
+            source=page.get_by_role('group',name='counts.txt',exact=True)
+            await source.get_by_role('button',name='Summarize counts.txt').click()
+            artifact=page.get_by_role('group',name='Text summary.pdf',exact=True)
+            async with page.expect_download() as pending_download:
+                await artifact.get_by_role('link').click()
+            downloaded=await pending_download.value
+            assert downloaded.suggested_filename=='Text summary.pdf'
+            assert Path(await downloaded.path()).read_bytes().startswith(b'%PDF-')
+            assert len(calls)==1
+            await type_send('pause first')
             # Observe a genuine partial assistant delta before releasing provider.
             await page.locator('.stalker-richtext').filter(has_text='Receipt').first.wait_for(timeout=35000)
             await context.set_offline(True);await asyncio.sleep(.2);await context.set_offline(False)
             release.set();await match('Receipt pause first')
-            await new_chat();await type_send('second chat');await match('Receipt second chat')
+            await new_chat()
+            assert not await page.get_by_role('group',name='counts.txt',exact=True).count()
+            await type_send('second chat');await match('Receipt second chat')
             release.clear();await type_send('cancel now')
             await page.locator('.stalker-message-feed').filter(has_text='cancel now').first.wait_for(timeout=10000)
             # The send row morphs into the stop row. Target the actual visible
@@ -115,9 +132,10 @@ async def check(home, chrome):
             await page.get_by_role('button',name='Open chat history').click()
             await page.get_by_role('button',name='pause first',exact=False).first.click()
             await match('Receipt pause first')
+            await page.get_by_role('group',name='Text summary.pdf',exact=True).wait_for()
             assert len(calls)==4,calls
             await browser.close()
-            print('PASS: 390x844 live PWA + native Hermes/AIAgent, Agent + two Chat histories, partial streaming, offline/online, stop, durable restart + draft. Four local model turns, no replay.')
+            print('PASS: 390x844 live PWA + native Hermes/AIAgent, Agent + two Chat histories, partial streaming, offline/online, stop, durable restart + draft + session-scoped downloadable PDF. Four local model turns, no replay.')
     finally:
         release.set()
         await edge.cleanup();await adapter.disconnect();await fixture.cleanup()

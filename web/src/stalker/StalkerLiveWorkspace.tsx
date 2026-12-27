@@ -1,9 +1,15 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState,type ComponentProps} from 'react'
 import {StalkerBottomNav} from './StalkerBottomNav'
 import {StalkerChatDrawer} from './StalkerChatDrawer'
+import {useRouteSelection} from './provider-settings'
 import {StalkerSessionPanel} from './StalkerSessionPanel'
 import {api,readLocal,writeLocal,type Thread} from './live-sessions'
 import type {StalkerTab} from './types'
+
+function RoutedSessionPanel(props: ComponentProps<typeof StalkerSessionPanel>) {
+  const { clearOverride, ...selection } = useRouteSelection(props.thread.mode)
+  return <StalkerSessionPanel {...props} {...selection} onRouteAccepted={clearOverride}/>
+}
 
 interface Props {activeTab:StalkerTab;onTab:(tab:StalkerTab)=>void;onFocus:(tab:StalkerTab,focus:boolean)=>void;onSettings:()=>void;suppressed:boolean}
 export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppressed}:Props){
@@ -60,7 +66,7 @@ export function StalkerLiveWorkspace({activeTab,onTab,onFocus,onSettings,suppres
     onRename={(id,title)=>{void api('/chats/'+id,'PATCH',{title}).then(reload,()=>setError('Couldn’t rename the chat.'))}}
     onDelete={id=>{void api('/chats/'+id,'DELETE',{confirm:id}).then(reload,()=>setError('Couldn’t delete the chat.'))}}>
     <div className="stalker-preview-panels">
-      {shown?<StalkerSessionPanel key={shown.id} thread={shown} onActivity={reload} onFocus={focused=>onFocus(activeTab,focused)}/>:
+      {shown?<RoutedSessionPanel key={shown.id} thread={shown} onActivity={reload} onFocus={focused=>onFocus(activeTab,focused)}/>:
         <section className="stalker-panel" role="tabpanel" aria-label={activeTab} data-active>
           {activeTab==='chat'&&!error&&<button className="stalker-text-button" onClick={newChat}>New chat</button>}
         </section>}

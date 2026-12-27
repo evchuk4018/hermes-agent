@@ -1,5 +1,5 @@
 import type { StalkerModelOption } from './types'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
 export type RouteMode = 'agent' | 'chat' | 'coding'
 export interface ProviderRoute {
@@ -90,6 +90,7 @@ export function ProviderSettings() {
 export function useRouteSelection(mode: RouteMode) {
   const provider = useProviderRoutes()
   const [override, setOverride] = useState<string>()
+  const clearOverride = useCallback(() => setOverride(undefined), [])
   const catalog = provider?.catalog
   const defaultRoute = catalog?.defaults[mode] ?? ''
   const selectedRoute = override ?? defaultRoute
@@ -105,6 +106,6 @@ export function useRouteSelection(mode: RouteMode) {
     selectedRoute,
     models,
     onModelSelect: setOverride,
-    clearOverride: () => setOverride(undefined),
+    clearOverride,
   }
 }

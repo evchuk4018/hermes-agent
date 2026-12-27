@@ -4,8 +4,8 @@ import {StalkerMessageFeed} from './StalkerMessageFeed'
 import {accept,activeRun,api,history,project,readLocal,writeLocal,type Snapshot,type Thread} from './live-sessions'
 import type {StalkerMessage,StalkerModelOption} from './types'
 
-interface Props {thread:Thread; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void}
-export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,models,onModelSelect}:Props){
+interface Props {thread:Thread; onFocus:(focus:boolean)=>void; onActivity:()=>void; selectedRoute?:string; models?:StalkerModelOption[]; onModelSelect?:(id:string)=>void; onRouteAccepted?:()=>void}
+export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,models,onModelSelect,onRouteAccepted}:Props){
   const {id:sid,mode}=thread
   const [messages,setMessages]=useState<StalkerMessage[]>([])
   const [run,setRun]=useState<Snapshot>()
@@ -28,11 +28,11 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
       else assign(accept(active.current,latest,sid))
       // An uncertain POST may have been accepted while this browser was offline.
       if(readLocal(sid+':receipt')===latest.requestId){
-        writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','')
+        writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');onRouteAccepted?.()
         if(readLocal(sid+':draft')===latest.prompt){setDraft('');writeLocal(sid+':draft','')}
       }
     }
-  },[sid,assign])
+  },[sid,assign,onRouteAccepted])
   useEffect(()=>{
     alive.current=true
     const abort=new AbortController()
@@ -74,11 +74,13 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     if(prior&&priorText!==text){setError('Check the previous send before changing it.');return}
     const requestId=prior||crypto.randomUUID()
     const routeId=prior?readLocal(sid+':pending-route'):selectedRoute
+    if(!routeId){setError('Choose a model first.');return}
     writeLocal(sid+':receipt',requestId);writeLocal(sid+':pending-text',text);writeLocal(sid+':pending-route',routeId??'')
     try{
       issued.current=true;setSending(true);setError('')
       const next=await api<Snapshot>('/sessions/'+sid+'/runs','POST',{requestId,text,...(routeId?{routeId}:{})})
       writeLocal(sid+':receipt','');writeLocal(sid+':pending-text','');writeLocal(sid+':pending-route','');writeLocal(sid+':draft','')
+      if(alive.current)onRouteAccepted?.()
       if(alive.current){++refreshSeq.current;setDraft('');assign(next);follow.current=true;onActivity()}
     }catch(e){if(alive.current)setError(e instanceof Error?e.message:'No verified receipt.')}
     finally{issued.current=false;if(alive.current)setSending(false)}
@@ -95,7 +97,14 @@ export function StalkerSessionPanel({thread,onFocus,onActivity,selectedRoute,mod
     data-stalker-panel data-tab={mode} data-active>
     <div className="stalker-panel-scroll-region"><div className="stalker-panel-scroll" ref={node} onScroll={()=>{
       const el=node.current;if(el){follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<20;writeLocal(sid+':scroll',String(el.scrollTop))}
-    }}><div className="stalker-panel-content"><StalkerMessageFeed messages={project(messages,run)} threadId={sid} label={mode==='chat'?'Chat':'Agent'}/></div></div></div>
+    }}><div className="stalker-panel-content"><StalkerMessageFeed messages={project(messages,run)} threadId={sid} label={mode==='chat'?'Chat':'Agent'}/>
+      {run?.status==='completed' && run.usage && <small className="stalker-run-usage" aria-label="Last run usage">
+        {[run.usage.provider,run.usage.model].filter(Boolean).join(' · ')}
+        {run.usage.total_tokens !== null && ' · '+run.usage.total_tokens.toLocaleString()+' tokens'}
+        {' · '}{run.usage.cost_status==='included'?'Included':
+          run.usage.cost_usd!==null && (run.usage.cost_status==='actual'||run.usage.cost_status==='estimated')
+            ?(run.usage.cost_status==='estimated'?'Est. $':'$')+run.usage.cost_usd:'Cost unknown'}
+      </small>}</div></div></div>
     {notice&&<div className="stalker-error" role="alert">{notice} <button className="stalker-text-button" onClick={()=>setGeneration(n=>n+1)}>Refresh</button></div>}
     {ready&&<StalkerComposer textOnly active value={draft} onValueChange={value} placeholder={'Message '+(mode==='chat'?'Chat':'Agent')}
       onFocus={()=>onFocus(true)} onBlur={()=>onFocus(false)} status={watch?'generating':sending?'sending':'idle'}

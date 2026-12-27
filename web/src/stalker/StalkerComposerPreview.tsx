@@ -1,5 +1,6 @@
 import { StalkerLiveWorkspace } from './StalkerLiveWorkspace'
 import { Mascot } from './Mascot'
+import { ProviderSettings } from './provider-settings'
 import { Settings } from './Settings'
 import { createPulse, Pulse, readPreferences, savePreferences, theme } from './preferences'
 import { loadAgent } from './agent-storage'
@@ -189,7 +190,7 @@ export function StalkerComposerPreview({ children, live = false }: { children?: 
       <Settings dialog={dialog} value={preferences} saved={saved} onChange={next => {
         setPreferences(next)
         setSaved(savePreferences(next))
-      }}>{children}</Settings>
+      }}>{live && <ProviderSettings />}{children}</Settings>
       <Layer active={activeTab === 'agent'}>
       {live ? <StalkerLiveWorkspace activeTab={activeTab} onTab={handleSelectTab} suppressed={navSuppressed}
         onFocus={handleFocusChange} onSettings={() => dialog.current?.showModal()} /> : <StalkerChatDrawer

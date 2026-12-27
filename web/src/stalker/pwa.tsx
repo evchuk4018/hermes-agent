@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ProviderRoutesRoot } from './provider-settings'
 import { StalkerComposerPreview } from './StalkerComposerPreview'
 import './pwa.css'
 
@@ -76,7 +77,8 @@ function AppInfo() {
 
 createRoot(document.getElementById('root')!).render(
   <>
-    <StalkerComposerPreview live={live}><AppInfo /></StalkerComposerPreview>
+    {live ? <ProviderRoutesRoot><StalkerComposerPreview live><AppInfo /></StalkerComposerPreview></ProviderRoutesRoot>
+      : <StalkerComposerPreview><AppInfo /></StalkerComposerPreview>}
     <Connectivity />
   </>
 )

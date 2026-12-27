@@ -1,7 +1,9 @@
 import type {StalkerMessage} from './types'
 
 export interface Thread { id:string; title:string; mode:'agent'|'chat'; readId?:number }
-export interface Snapshot { id:string; sessionId:string; requestId:string; prompt:string; afterMessageId:string; revision:number;
+export interface RunUsage {provider:string|null;model:string|null;input_tokens:number|null;output_tokens:number|null;
+  total_tokens:number|null;cost_status:'actual'|'estimated'|'unknown'|'included';cost_usd:string|null}
+export interface Snapshot { id:string; sessionId:string; requestId:string; prompt:string; afterMessageId:string; revision:number; usage?:RunUsage|null;
   status:'accepted'|'running'|'stopping'|'uncertain'|'completed'|'failed'|'cancelled'|'interrupted'; text:string }
 export const activeRun=(s:Snapshot)=>['accepted','running','stopping'].includes(s.status)
 export async function api<T>(path:string, method='GET', data?:unknown, signal?:AbortSignal):Promise<T>{

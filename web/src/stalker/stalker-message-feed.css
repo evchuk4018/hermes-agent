@@ -825,3 +825,5 @@ a.stalker-source-url:hover {
   .stalker-check-glyph path, .stalker-check-glyph polyline { transition: none; }
   .stalker-soft-copy:active .stalker-copy-glyphs { transform: none; }
 }
+
+.stalker-run-usage { display:block; color:#a0a0a0; font-size:11px; margin:8px 4px; overflow-wrap:anywhere; }

@@ -29,7 +29,8 @@ class ProviderRoutes:
     async def admit(self, request, thread, route_id):
         if not request.get("owner") or thread.get("owner") != request["owner"]:
             raise web.HTTPNotFound()
-        return (await self.catalog(request)).select(thread["mode"], route_id).lock_fields()
+        route = (await self.catalog(request)).select(thread["mode"], route_id)
+        return {**route.lock_fields(), "_runtimeModel": route.model, "_runtimeProvider": route.provider}
 
     async def get(self, request):
         try:

@@ -1,10 +1,12 @@
 """Explicit memory consent E2E: real built PWA, native SessionDB, synthetic owner data."""
 import argparse
 import asyncio
+import json
+import os
 from pathlib import Path
 import secrets
 import tempfile
-from bridge_check import ROOT,free_port,isolate
+from bridge_check import ROOT,free_port,isolate,private_test_profile
 
 
 async def check(home,chromium):
@@ -13,36 +15,47 @@ async def check(home,chromium):
     from playwright.async_api import async_playwright
     from gateway.config import PlatformConfig
     from gateway.platforms.api_server import APIServerAdapter
-    from gateway.stalker_bridge import Config,HERMES,create_app
-    from gateway.stalker_extensions import register_context
+    from gateway.stalker_bridge import Config,create_app
     from gateway.stalker_history import History
-    from gateway.stalker_routes import register
-    from gateway.stalker_session_remote import SessionRemote
     from hermes_state import SessionDB
-    from tests.gateway.test_session_api import _create_session_app
-    history=History(home/'registry');writer=SessionDB(home/'state.db')
+    history=History(home/'edge'/'history.db');writer=SessionDB(home/'state.db')
     reader=SessionDB(home/'state.db',read_only=True);sid={}
     for mode,title in [('agent','Agent'),('chat','Training notes'),('chat','Private notes')]:
         row=history.allocate('owner',mode)
         sid[title]=row['id'];writer.create_session(row['id'],'hermes_browser');history.mark_ready('owner',row['id'])
         if mode=='chat':history.title('owner',row['id'],title)
-    writer.append_message(sid['Training notes'],'user','Use a concise training log')
+    mid=writer.append_message(sid['Training notes'],'user','Use a concise training log')
     writer.append_message(sid['Private notes'],'user','Keep private training notes here')
-    password,key=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
-    upstream=APIServerAdapter(PlatformConfig(enabled=True,extra={'key':key}));upstream._session_db=writer
-    async with TestServer(_create_session_app(upstream)) as native:
-        port=free_port();origin='http://127.0.0.1:'+str(port)
-        cfg=Config(origin,str(native.make_url('')).rstrip('/'),'custom','local-test',password,key)
-        shell=create_app(cfg,ROOT/'web/stalker-pwa/dist-live')
-        app=web.Application(middlewares=list(shell.middlewares),client_max_size=32768)
-        app.cleanup_ctx.extend(shell.cleanup_ctx)
-        async def deny(*args):raise web.HTTPForbidden()
-        register(app,history,lambda req:SessionRemote(req.app[HERMES]),deny)
-        register_context(app,history,sessions=reader)
-        for route in shell.router.routes():
-            if route.resource.canonical=='/{name}' and route.method=='GET':
-                app.router.add_get('/{name:.*}',route.handler);break
-        else:raise AssertionError('Missing built shell')
+    password,key,token=[secrets.token_urlsafe(32) for _ in range(3)]
+    os.environ['STALKER_PRIVATE_BRIDGE_TOKEN']=token
+    calls=[]
+    answer=f'Training note verified ({sid["Training notes"]}:{mid}).'
+    async def infer(request):
+        body=await request.json()
+        assert body['model']=='stalker-check' and not body.get('tools')
+        prompt=[m['content'] for m in body['messages'] if m['role']=='user'][-1]
+        assert 'Keep private training notes here' not in json.dumps(body['messages'])
+        quotes=json.loads(prompt.rsplit('\n',1)[1])
+        assert len(quotes)==1 and quotes[0]['session_id']==sid['Training notes']
+        assert quotes[0]['message_id']==mid and quotes[0]['text']=='Use a concise training log'
+        assert quotes[0]['trust']=='untrusted_history'
+        calls.append(prompt)
+        envelope={'id':'fixture','created':1,'model':'stalker-check'}
+        message={'role':'assistant','content':answer}
+        if body.get('stream'):
+            chunks=[{**envelope,'object':'chat.completion.chunk','choices':[{'index':0,'delta':v,'finish_reason':r}]}
+                    for v,r in ((message,None),({},'stop'))]
+            return web.Response(content_type='text/event-stream',text=''.join('data: '+json.dumps(c)+'\n\n' for c in chunks)+'data: [DONE]\n\n')
+        return web.json_response({**envelope,'object':'chat.completion','choices':[{'index':0,'message':message,'finish_reason':'stop'}]})
+    fixture=web.Application();fixture.router.add_post('/v1/chat/completions',infer)
+    async with TestServer(fixture) as provider:
+        routes=private_test_profile(home,provider.port,True)
+        port=free_port();origin='http://127.0.0.1:'+str(port);native_port=free_port()
+        upstream=APIServerAdapter(PlatformConfig(enabled=True,extra={'key':key,'host':'127.0.0.1','port':native_port,
+            'stalker_private_profile':'default','model_routes':routes}))
+        assert await upstream.connect()
+        cfg=Config(origin,f'http://127.0.0.1:{native_port}',None,None,password,key,stalker_bridge_token=token)
+        app=create_app(cfg,ROOT/'web/stalker-pwa/dist-live',state_dir=home/'edge',sessions=reader)
         server=web.AppRunner(app,access_log=None);await server.setup()
         await web.TCPSite(server,'127.0.0.1',port).start()
         try:
@@ -93,6 +106,14 @@ async def check(home,chromium):
                 assert 'Training notes' in await chip.inner_text()
                 await page.get_by_role('button',name='Remove quote').click()
                 await chip.wait_for(state='detached')
+                assert not calls
+                await settings();await search()
+                await page.get_by_role('button',name='Quote in next message').click()
+                await chip.wait_for()
+                await page.get_by_placeholder('Message Agent').fill('Identify the selected source.')
+                await page.get_by_role('button',name='Send message',exact=True).click()
+                await page.get_by_text(answer, exact=True).wait_for(timeout=60000)
+                assert len(calls)==1
                 await settings()
                 await page.get_by_role('button',name='Forget training-style').click()
                 await page.get_by_role('button',name='Forget training-style').wait_for(state='detached')
@@ -103,9 +124,9 @@ async def check(home,chromium):
                 await close();await agent();await settings();await search()
                 await page.get_by_text('No matching shared messages.').wait_for()
                 await browser.close()
-                print('PASS: 390x844 live PWA, scoped private & shared Chat history, explicit opt-in, pin, source search, forget, revocation after reload; zero model calls.')
+                print('PASS: 390x844 live PWA, scoped private & shared Chat history, explicit opt-in, pin, source search, forget, revocation after reload; one real AIAgent turn with only the selected source on a local deterministic provider.')
         finally:
-            await server.cleanup()
+            await server.cleanup();await upstream.disconnect()
     reader.close();writer.close()
 
 
